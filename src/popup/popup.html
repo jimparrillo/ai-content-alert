@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AI Content Alert</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>AI Content Alert</h1>
+    <p class="site" id="site"></p>
+  </header>
+
+  <section class="count" aria-live="polite">
+    <p class="total" id="total-row"><span id="total">0</span> <span id="total-label">labeled as AI on this page</span></p>
+    <dl class="split" id="split">
+      <div><dt>Detected</dt><dd id="detected">0</dd></div>
+      <div><dt>Blocked</dt><dd id="blocked">0</dd></div>
+      <div><dt>Revealed</dt><dd id="revealed">0</dd></div>
+    </dl>
+    <p class="likely" id="likely-row" hidden><strong id="likely-count">0</strong> more look AI-generated (a guess, not a label)</p>
+    <p class="unavailable" id="unavailable" hidden>This page can't be scanned.</p>
+  </section>
+
+  <fieldset class="mode">
+    <legend>When media is labeled as AI</legend>
+    <label><input type="radio" name="mode" value="block"> <span><strong>Block</strong> Blur it until I click</span></label>
+    <label><input type="radio" name="mode" value="alert"> <span><strong>Alert</strong> Tag it</span></label>
+  </fieldset>
+
+  <label class="check"><input type="checkbox" id="block-edited"> <span>Also blur media that was only edited with AI</span></label>
+  <label class="check"><input type="checkbox" id="youtube-cards"> <span>Check YouTube video cards for YouTube's AI label <small>(loads each video's page)</small></span></label>
+  <label class="check"><input type="checkbox" id="likely"> <span>Guess if YouTube thumbnails are AI <small>(runs on this device, and is sometimes wrong)</small></span></label>
+  <label class="check sub" id="block-likely-row"><input type="checkbox" id="block-likely"> <span>In Block mode, blur these guesses too</span></label>
+  <p class="check-note" id="likely-unavailable" hidden>Guessing needs graphics acceleration (WebGPU), which isn't available in this browser.</p>
+  <label class="check"><input type="checkbox" id="pause"> <span>Pause on <span id="pause-host">this site</span></span></label>
+
+  <p class="note">The count only includes media that's labeled as AI. Unlabeled media may still be AI-generated.</p>
+  <script src="popup.js" type="module"></script>
+</body>
+</html>

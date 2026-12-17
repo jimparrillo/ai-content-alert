@@ -1,0 +1,83 @@
+# AI Content Alert
+
+A browser extension for Chrome and Firefox (Safari to follow) that flags images and videos labeled as AI-generated. It counts them on the toolbar icon, and it can blur them until you choose to look.
+
+By default it relies only on provenance signals, meaning labels the file or the site already carries:
+
+- **C2PA Content Credentials** inside the file, read on-device with the open-source [c2pa-rs](https://github.com/contentauth/c2pa-rs) WebAssembly build.
+- **IPTC `DigitalSourceType`** in the file's XMP metadata.
+- **YouTube's own AI label** (the "AI" badge after a video's title, and "How this was made: Made with AI" in the description). On watch pages it's read from the page. For video cards in search, home, and channel pages, the extension loads each card's watch page in the background, two at a time, and stops reading as soon as it finds the label. Results are cached, so each video is looked up once a week at most. You can turn card lookups off in the popup.
+
+A flag means the source says the media is AI. A missing flag doesn't mean it's real, because most platforms strip metadata on upload.
+
+### Optional: "Likely AI" guesses
+
+Turn on **Guess if YouTube thumbnails are AI** in the popup to check YouTube thumbnails with an image model that runs on your device. It's off by default, because it's a guess and not a label:
+
+- Guesses get an amber "Likely AI" tag and their own line in the popup. They don't count toward the toolbar badge.
+- They're only tagged, even in Block mode, unless you also turn on **In Block mode, blur these guesses too**.
+- It's often wrong. On live channel pages on 2026-12-17, it caught 17 of 28 thumbnails from one AI channel and wrongly flagged 17 of 266 from nine real-footage channels. It caught about a third of that AI channel's Shorts.
+- It needs WebGPU (graphics acceleration). Without it, the option is turned off in the popup.
+- It adds about 72 MB to the extension.
+
+## Try it without building
+
+The built extension is already in `dist/`.
+
+**Chrome:** open `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and pick the `dist` folder.
+
+**Firefox (140 or later):** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and pick `dist/manifest.json`. Then open the extension's entry in `about:addons`, go to Permissions, and allow access to all sites, because Firefox doesn't grant site access by default.
+
+**Test page:** run `npm run test:pages` and open http://localhost:8787. Each image's caption says what should happen.
+
+## How it behaves
+
+| | Alert mode | Block mode (default) |
+| --- | --- | --- |
+| AI-generated media | Small "AI · source" tag | Blurred, with "Show anyway" |
+| AI-edited media (`compositeWithTrainedAlgorithmicMedia`) | "AI-edited" tag | Tag only, unless "Also blur media that was only edited with AI" is on |
+| Toolbar badge | Count on this tab | Same count |
+| Popup | Detected, blocked, and revealed counts, mode, AI-edited setting, pause on this site | Same |
+
+Blurred videos are paused and stay paused until revealed. Images smaller than 100 px and files over 25 MB are skipped.
+
+## Develop
+
+Needs Node 20 or later.
+
+```sh
+npm install
+npm run build      # writes dist/
+npm run watch      # rebuilds on save
+npm test           # builds, then runs the end-to-end test in Chromium (needs Playwright)
+```
+
+`npm test` loads `dist/` into headless Chromium, opens `test/pages/index.html`, and checks flagging, badge, block, reveal, and pause, plus the YouTube adapter against a mock page. To run it on your Mac, install Playwright first with `npm i -D playwright && npx playwright install chromium`.
+
+### Layout
+
+```
+src/
+  manifest.json          one Manifest V3 file for Chrome and Firefox
+  background.js          fetches media, runs detectors, sets the badge
+  detect/                C2PA (WebAssembly), IPTC XMP, shared DigitalSourceType rules, "likely AI" model
+  content/content.js     finds media, draws tags and blur, counts
+  content/adapters/      site-specific label readers (YouTube)
+  popup/                 toolbar popup
+model/                   the "likely AI" model, its source and licenses
+test/
+  pages/                 local test page and signed sample files
+  e2e.mjs                end-to-end test
+```
+
+To test with a browser you already have, point `PLAYWRIGHT_MODULE` at a `playwright-core` install and set `BROWSER_CHANNEL`, for example to `msedge`.
+
+### Notes
+
+- The background fetches each file once and caches the result by URL. Nothing leaves the browser.
+- The C2PA reader runs the WebAssembly build directly, without a Web Worker, so it works in Chrome's service worker and Firefox's background page. That needs `wasm-unsafe-eval` in the extension's content security policy.
+- The manifest lists both `background.service_worker` (Chrome) and `background.scripts` (Firefox). Firefox's linter warns that it ignores the first one, which is expected.
+- The YouTube adapter matches the label's wording rather than YouTube's class names, because those change often. It was checked against live GLUMLOT videos on 2026-12-17, where 5 of 14 search results carried YouTube's label. Videos the creator didn't disclose and YouTube didn't detect carry no label, so they can't be flagged.
+- Card lookups download about 1 MB per video, without your YouTube cookies.
+- "Likely AI" fetches each video's full-size thumbnail from YouTube, also without cookies, because the small ones lose the detail the model needs. Scores are cached for a week. To trade missed AI against false flags, change `LIKELY_THRESHOLD` in `src/detect/likely.js`.
+- The test files were signed with a throwaway test certificate, so real C2PA validators will show them as untrusted.

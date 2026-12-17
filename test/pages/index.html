@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AI Content Alert test page</title>
+  <style>
+    body { font: 15px/1.4 system-ui, sans-serif; margin: 24px; max-width: 1040px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 24px; }
+    figure { margin: 0; } img, video { width: 100%; height: auto; display: block; border-radius: 8px; }
+    figcaption { margin-top: 6px; color: #555; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>AI Content Alert test page</h1>
+  <p>Each caption says what the extension should do. The files were signed with a throwaway test certificate.</p>
+  <div class="grid">
+    <figure><img id="ai-c2pa" src="samples/ai-c2pa.jpg" alt="Test image A"><figcaption>C2PA, AI-generated: flag</figcaption></figure>
+    <figure><img id="ai-iptc" src="samples/ai-iptc.jpg" alt="Test image B"><figcaption>IPTC metadata, AI-generated: flag</figcaption></figure>
+    <figure><img id="ai-edited" src="samples/ai-edited-c2pa.jpg" alt="Test image C"><figcaption>C2PA, edited with AI: tag as AI-edited, blur only if that setting is on</figcaption></figure>
+    <figure><img id="camera" src="samples/camera-c2pa.jpg" alt="Test image D"><figcaption>C2PA, camera capture: don't flag</figcaption></figure>
+    <figure><img id="plain" src="samples/plain.jpg" alt="Test image E"><figcaption>No metadata: don't flag</figcaption></figure>
+    <figure><video id="ai-video" src="samples/ai-c2pa.mp4" controls muted loop playsinline></video><figcaption>C2PA video, AI-generated: flag</figcaption></figure>
+    <figure><video id="plain-video" src="samples/plain.mp4" controls muted loop playsinline></video><figcaption>Video without metadata: don't flag</figcaption></figure>
+  </div>
+  <h2>Added after load</h2>
+  <div class="grid" id="late"></div>
+  <script>
+    setTimeout(() => {
+      document.getElementById('late').innerHTML =
+        '<figure><img id="late-ai" src="samples/ai-c2pa.jpg?late=1" alt="Test image F"><figcaption>C2PA, AI-generated, inserted after 1 second: flag</figcaption></figure>';
+    }, 1000);
+  </script>
+</body>
+</html>

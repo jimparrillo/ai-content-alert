@@ -1,0 +1,6 @@
+/* Block mode: flagged media stays in place, blurred, so the page layout doesn't shift. */
+[data-aica-blur] {
+  filter: blur(28px) saturate(0.6) !important;
+  clip-path: inset(0) !important; /* keeps the blur inside the media's box */
+  transition: filter 0.2s ease;
+}

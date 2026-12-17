@@ -1,0 +1,28 @@
+:root { color-scheme: light dark; --accent: #5B2A86; --ink: #1d1b20; --quiet: #5f5b66; --line: #ddd8e3; --bg: #fff; }
+@media (prefers-color-scheme: dark) { :root { --accent: #C9A7F0; --ink: #ece6f0; --quiet: #b3adb9; --line: #3a3540; --bg: #1d1b20; } }
+* { box-sizing: border-box; }
+body { width: 320px; margin: 0; padding: 16px; font: 13px/1.4 system-ui, -apple-system, sans-serif; color: var(--ink); background: var(--bg); }
+h1 { font-size: 15px; margin: 0; }
+.site { margin: 2px 0 0; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count { margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.total { margin: 0 0 8px; }
+#total { font-size: 28px; font-weight: 700; color: var(--accent); vertical-align: -3px; }
+.split { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.split div { text-align: center; }
+.split dt { color: var(--quiet); font-size: 11.5px; }
+.split dd { margin: 0; font-weight: 600; font-size: 15px; }
+.unavailable { margin: 8px 0 0; color: var(--quiet); }
+.mode { border: 0; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
+.mode legend { font-weight: 600; margin-bottom: 6px; }
+.mode label { display: flex; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.mode label:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.mode strong { display: inline-block; min-width: 44px; }
+.check { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; cursor: pointer; }
+.check input { margin-top: 2px; }
+input { accent-color: var(--accent); }
+.note { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--quiet); font-size: 11.5px; }
+[hidden] { display: none !important; }
+.check small { color: var(--quiet); }
+.check.sub { margin-left: 24px; }
+.check-note { margin: -4px 0 8px 24px; color: var(--quiet); font-size: 11.5px; }
+.likely { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--quiet); }

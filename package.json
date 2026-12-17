@@ -1,0 +1,23 @@
+{
+  "name": "ai-content-alert",
+  "version": "0.2.0",
+  "description": "Browser extension that flags images and videos labeled as AI-generated.",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "test": "node build.mjs && node test/e2e.mjs",
+    "test:pages": "node test/serve.mjs",
+    "package:firefox": "cd dist && zip -qr ../ai-content-alert-firefox.zip .",
+    "package:chrome": "cd dist && zip -qr ../ai-content-alert-chrome.zip ."
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@contentauth/c2pa-wasm": "0.15.4",
+    "onnxruntime-web": "1.31.1"
+  },
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
