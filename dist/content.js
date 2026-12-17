@@ -76,6 +76,7 @@
   var flaggedVideoIds = /* @__PURE__ */ new Set();
   var flagged = /* @__PURE__ */ new Map();
   var checked = /* @__PURE__ */ new WeakMap();
+  var CHECK_RETRY_MS = 60 * 1e3;
   var waiting = /* @__PURE__ */ new WeakSet();
   var layerHost = document.createElement("aica-layer");
   var shadow = layerHost.attachShadow({ mode: "closed" });
@@ -253,7 +254,8 @@
       if (!el.complete) return null;
       return el.naturalWidth >= MIN_SIDE && el.naturalHeight >= MIN_SIDE;
     }
-    return true;
+    if (el.readyState < HTMLMediaElement.HAVE_METADATA) return null;
+    return el.videoWidth >= MIN_SIDE && el.videoHeight >= MIN_SIDE;
   }
   async function check(el) {
     if (paused) return;
@@ -271,7 +273,8 @@
     if (size === null) {
       if (!waiting.has(el)) {
         waiting.add(el);
-        el.addEventListener("load", () => {
+        const loaded = el instanceof HTMLVideoElement ? "loadedmetadata" : "load";
+        el.addEventListener(loaded, () => {
           waiting.delete(el);
           check(el);
         }, { once: true });
@@ -287,6 +290,15 @@
       return;
     }
     if (checked.get(el) !== url) return;
+    if (result?.failed) {
+      setTimeout(() => {
+        if (checked.get(el) === url) {
+          checked.delete(el);
+          scheduleScan();
+        }
+      }, CHECK_RETRY_MS);
+      return;
+    }
     if (result) flag(el, result, `url:${url}`);
     else if (flagged.get(el)?.key?.startsWith("url:")) unflag(el);
   }

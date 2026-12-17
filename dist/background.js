@@ -1693,18 +1693,26 @@ ${val.stack}`;
   }
 
   // src/detect/iptc.js
-  var ATTR = /Iptc4xmpExt:DigitalSourceType\s*=\s*["']([^"']+)["']/g;
-  var ELEM = /<Iptc4xmpExt:DigitalSourceType(?:\s[^>]*)?>\s*([^<\s]+)\s*</g;
-  var RESOURCE = /<Iptc4xmpExt:DigitalSourceType[^>]*rdf:resource\s*=\s*["']([^"']+)["']/g;
+  var NAME = "Iptc4xmpExt:DigitalSourceType";
+  var WINDOW = 400;
+  var MAX_OCCURRENCES = 32;
+  var ATTR = /^Iptc4xmpExt:DigitalSourceType\s*=\s*["']([^"']+)["']/;
+  var ELEM = /^<Iptc4xmpExt:DigitalSourceType(?:\s[^>]*)?>\s*([^<\s]+)\s*</;
+  var RESOURCE = /^<Iptc4xmpExt:DigitalSourceType[^>]*rdf:resource\s*=\s*["']([^"']+)["']/;
   function readIptc(bytes) {
     const text = latin1(bytes);
-    if (!text.includes("DigitalSourceType")) return null;
     let verdict = null;
     let term = null;
-    for (const re of [ATTR, ELEM, RESOURCE]) {
-      re.lastIndex = 0;
-      for (const m of text.matchAll(re)) {
-        const v = classifyDst(m[1]);
+    let from = 0;
+    for (let n = 0; n < MAX_OCCURRENCES; n++) {
+      const at = text.indexOf(NAME, from);
+      if (at < 0) break;
+      from = at + NAME.length;
+      const start = text[at - 1] === "<" ? at - 1 : at;
+      const window2 = text.slice(start, start + WINDOW);
+      for (const re of [ATTR, ELEM, RESOURCE]) {
+        const m = window2.match(re);
+        const v = m && classifyDst(m[1]);
         if (v && stronger(v, verdict) !== verdict) {
           verdict = stronger(v, verdict);
           term = m[1].split("/").pop();
@@ -5952,6 +5960,26 @@ ${val.stack}`;
   var WASM_URL = chrome.runtime.getURL("c2pa_bg.wasm");
   var cache = /* @__PURE__ */ new Map();
   var CACHE_LIMIT = 1e3;
+  var MAX_DOWNLOADS = 3;
+  var downloads = 0;
+  var waitingDownloads = [];
+  async function limited(fn2) {
+    if (downloads >= MAX_DOWNLOADS) await new Promise((resolve) => waitingDownloads.push(resolve));
+    downloads++;
+    try {
+      return await fn2();
+    } finally {
+      downloads--;
+      waitingDownloads.shift()?.();
+    }
+  }
+  var storageQueue = Promise.resolve();
+  function updateStorage(fn2) {
+    const run = storageQueue.then(fn2);
+    storageQueue = run.catch(() => {
+    });
+    return run;
+  }
   async function readCapped(res, limit) {
     const reader = res.body?.getReader();
     if (!reader) return null;
@@ -5991,15 +6019,19 @@ ${val.stack}`;
   function analyze(url) {
     if (!cache.has(url)) {
       if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
-      cache.set(url, fetchAndAnalyze(url).catch(() => null));
+      const check = limited(() => fetchAndAnalyze(url));
+      cache.set(url, check);
+      check.catch(() => cache.delete(url));
     }
-    return cache.get(url);
+    return cache.get(url).catch(() => ({ failed: true }));
   }
-  async function rememberVideo(id) {
-    const { flaggedVideos = [] } = await chrome.storage.local.get("flaggedVideos");
-    if (flaggedVideos.includes(id)) return;
-    flaggedVideos.push(id);
-    await chrome.storage.local.set({ flaggedVideos: flaggedVideos.slice(-MAX_REMEMBERED_VIDEOS) });
+  function rememberVideo(id) {
+    return updateStorage(async () => {
+      const { flaggedVideos = [] } = await chrome.storage.local.get("flaggedVideos");
+      if (flaggedVideos.includes(id)) return;
+      flaggedVideos.push(id);
+      await chrome.storage.local.set({ flaggedVideos: flaggedVideos.slice(-MAX_REMEMBERED_VIDEOS) });
+    });
   }
   async function setBadge(tabId, counts) {
     const n = counts.flagged || 0;
@@ -6056,15 +6088,17 @@ ${val.stack}`;
       });
     }
   }
-  async function rememberUnlabeled(id) {
-    const { unlabeledVideos = {} } = await chrome.storage.local.get("unlabeledVideos");
-    unlabeledVideos[id] = Date.now();
-    const ids = Object.keys(unlabeledVideos);
-    if (ids.length > MAX_UNLABELED) {
-      ids.sort((a, b) => unlabeledVideos[a] - unlabeledVideos[b]);
-      for (const old of ids.slice(0, ids.length - MAX_UNLABELED)) delete unlabeledVideos[old];
-    }
-    await chrome.storage.local.set({ unlabeledVideos });
+  function rememberUnlabeled(id) {
+    return updateStorage(async () => {
+      const { unlabeledVideos = {} } = await chrome.storage.local.get("unlabeledVideos");
+      unlabeledVideos[id] = Date.now();
+      const ids = Object.keys(unlabeledVideos);
+      if (ids.length > MAX_UNLABELED) {
+        ids.sort((a, b) => unlabeledVideos[a] - unlabeledVideos[b]);
+        for (const old of ids.slice(0, ids.length - MAX_UNLABELED)) delete unlabeledVideos[old];
+      }
+      await chrome.storage.local.set({ unlabeledVideos });
+    });
   }
   async function checkVideo(id) {
     if (!videoChecks.has(id)) {

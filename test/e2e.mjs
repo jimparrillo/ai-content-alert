@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as esbuild from 'esbuild';
 import { serve } from './serve.mjs';
+import { readIptc } from '../src/detect/iptc.js';
 
 const require = createRequire(import.meta.url);
 // To use a browser that's already installed, set PLAYWRIGHT_MODULE (path to playwright-core) and BROWSER_CHANNEL (such as msedge).
@@ -231,6 +232,11 @@ try {
   check('an unlabeled video is saved as unlabeled', (await ask({ type: 'checkVideo', id: 'unlabeled01' })) === false && await remembered('unlabeled01'));
   await stubWatch(200, LABELED);
   check('a failed lookup is tried again and finds the label', (await ask({ type: 'checkVideo', id: 'offlinevid1' })) === true);
+  await stubWatch(200, WATCH);
+  const raceIds = Array.from({ length: 10 }, (_, i) => `racevideo0${i}`);
+  await Promise.all(raceIds.map((id) => ask({ type: 'checkVideo', id })));
+  const kept = (await Promise.all(raceIds.map(remembered))).filter(Boolean).length;
+  check('lookups finishing together are all saved', kept === raceIds.length, `${kept} of ${raceIds.length}`);
   await stubWatch(429);
   await ask({ type: 'checkVideo', id: 'ratelimit01' });
   await ask({ type: 'checkVideo', id: 'ratelimit02' });
@@ -241,8 +247,20 @@ try {
   const MB = 1024 * 1024;
   let sent = 0;
   const sample = await readFile(new URL('./pages/samples/ai-iptc.jpg', import.meta.url));
+  let active = 0, maxActive = 0, unloadedRequests = 0;
   const chunked = http.createServer(async (req, res) => {
+    if (req.url === '/videos.html') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end('<!doctype html><video id="v" preload="none" width="320" height="180" src="/unloaded.mp4"></video>');
+      return;
+    }
+    if (req.url === '/unloaded.mp4') unloadedRequests++;
     res.writeHead(200, { 'content-type': 'image/jpeg' });
+    if (req.url.startsWith('/slow/')) {
+      maxActive = Math.max(maxActive, ++active);
+      await new Promise((r) => setTimeout(r, 300));
+      active--;
+    }
     if (req.url !== '/huge.jpg') { res.write(sample); res.end(); return; }
     while (sent < 200 * MB && !res.destroyed) {
       sent += MB;
@@ -255,8 +273,50 @@ try {
   check('a file with no stated size is still checked', small?.verdict === 'ai', JSON.stringify(small));
   const huge = await ask({ type: 'analyze', url: `http://localhost:${PORT + 1}/huge.jpg` });
   check('an oversized file with no stated size is dropped early', huge === null && sent < 60 * MB, `read ${sent / MB} MB`);
+
+  const many = await Promise.all(Array.from({ length: 12 }, (_, i) => ask({ type: 'analyze', url: `http://localhost:${PORT + 1}/slow/${i}.jpg` })));
+  check('only a few files are checked at once', maxActive <= 4 && maxActive > 0, `${maxActive} at once`);
+  check('every queued file is still checked', many.every((r) => r?.verdict === 'ai'), JSON.stringify(many.map((r) => r?.verdict)));
+
+  const flaky = `http://localhost:${PORT + 1}/flaky.jpg`;
+  await worker.evaluate((flaky) => {
+    globalThis.realFetch ??= globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      if (String(url) === flaky) throw new TypeError('Failed to fetch');
+      return globalThis.realFetch(url, init);
+    };
+  }, flaky);
+  const firstTry = await ask({ type: 'analyze', url: flaky });
+  await worker.evaluate(() => { globalThis.fetch = globalThis.realFetch; });
+  const secondTry = await ask({ type: 'analyze', url: flaky });
+  check('a file that failed to download is checked again', !firstTry?.verdict && secondTry?.verdict === 'ai', JSON.stringify([firstTry, secondTry]));
+
+  const vids = await context.newPage();
+  await vids.goto(`http://localhost:${PORT + 1}/videos.html`);
+  await vids.waitForTimeout(2500);
+  check("a video the page hasn't loaded isn't downloaded", unloadedRequests === 0, `${unloadedRequests} request(s)`);
+  await vids.close();
+
   chunked.closeAllConnections();
   chunked.close();
+
+  // IPTC reader on crafted text that used to make its patterns slow down quadratically.
+  for (const unit of ['<Iptc4xmpExt:DigitalSourceType ', '<Iptc4xmpExt:DigitalSourceType rdf:resource']) {
+    const crafted = new TextEncoder().encode(unit.repeat(Math.floor(2 * MB / unit.length)));
+    const t = performance.now();
+    readIptc(crafted);
+    const ms = Math.round(performance.now() - t);
+    check(`IPTC reader stays fast on crafted text (${unit.slice(13, 30)}...)`, ms < 1000, `${ms} ms for 2 MB`);
+  }
+  const dst = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
+  const spellings = [
+    `<rdf:Description Iptc4xmpExt:DigitalSourceType="${dst}"/>`,
+    `<Iptc4xmpExt:DigitalSourceType>${dst}</Iptc4xmpExt:DigitalSourceType>`,
+    `<Iptc4xmpExt:DigitalSourceType rdf:resource="${dst}"/>`,
+  ].map((x) => readIptc(new TextEncoder().encode(`junk ${x} junk`))?.verdict);
+  check('IPTC reader reads all three XMP spellings', spellings.every((v) => v === 'ai'), JSON.stringify(spellings));
+  const addr = server.address().address;
+  check('test server accepts local connections only', ['127.0.0.1', '::1'].includes(addr), addr);
 } finally {
   await context.close();
   server.close();

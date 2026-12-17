@@ -7,6 +7,29 @@ import { pageHtmlHasAiLabel, PAGE_MARKER_MAX_LENGTH } from './content/adapters/y
 const WASM_URL = chrome.runtime.getURL('c2pa_bg.wasm');
 const cache = new Map(); // url -> Promise<result | null>
 const CACHE_LIMIT = 1000;
+const MAX_DOWNLOADS = 3; // files are held in memory while they're checked, so only a few at a time
+let downloads = 0;
+const waitingDownloads = [];
+
+/** Runs fn once fewer than MAX_DOWNLOADS are running. */
+async function limited(fn) {
+  if (downloads >= MAX_DOWNLOADS) await new Promise((resolve) => waitingDownloads.push(resolve));
+  downloads++;
+  try {
+    return await fn();
+  } finally {
+    downloads--;
+    waitingDownloads.shift()?.();
+  }
+}
+
+/** Storage updates read, change and write a whole list, so they run one at a time or one could undo another. */
+let storageQueue = Promise.resolve();
+function updateStorage(fn) {
+  const run = storageQueue.then(fn);
+  storageQueue = run.catch(() => {});
+  return run;
+}
 
 /** Reads a response's body, or returns null once it passes the limit. Not every server states a file's size. */
 async function readCapped(res, limit) {
@@ -37,19 +60,24 @@ async function fetchAndAnalyze(url) {
   return analyzeBytes(bytes, res.headers.get('content-type') || '', WASM_URL);
 }
 
+/** Resolves to a result, to null when the file carries no AI label, or to { failed: true } when it couldn't be read. */
 function analyze(url) {
   if (!cache.has(url)) {
     if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
-    cache.set(url, fetchAndAnalyze(url).catch(() => null));
+    const check = limited(() => fetchAndAnalyze(url));
+    cache.set(url, check);
+    check.catch(() => cache.delete(url)); // a failed download isn't cached, so it can be tried again
   }
-  return cache.get(url);
+  return cache.get(url).catch(() => ({ failed: true }));
 }
 
-async function rememberVideo(id) {
-  const { flaggedVideos = [] } = await chrome.storage.local.get('flaggedVideos');
-  if (flaggedVideos.includes(id)) return;
-  flaggedVideos.push(id);
-  await chrome.storage.local.set({ flaggedVideos: flaggedVideos.slice(-MAX_REMEMBERED_VIDEOS) });
+function rememberVideo(id) {
+  return updateStorage(async () => {
+    const { flaggedVideos = [] } = await chrome.storage.local.get('flaggedVideos');
+    if (flaggedVideos.includes(id)) return;
+    flaggedVideos.push(id);
+    await chrome.storage.local.set({ flaggedVideos: flaggedVideos.slice(-MAX_REMEMBERED_VIDEOS) });
+  });
 }
 
 async function setBadge(tabId, counts) {
@@ -114,15 +142,17 @@ function pump() {
   }
 }
 
-async function rememberUnlabeled(id) {
-  const { unlabeledVideos = {} } = await chrome.storage.local.get('unlabeledVideos');
-  unlabeledVideos[id] = Date.now();
-  const ids = Object.keys(unlabeledVideos);
-  if (ids.length > MAX_UNLABELED) {
-    ids.sort((a, b) => unlabeledVideos[a] - unlabeledVideos[b]);
-    for (const old of ids.slice(0, ids.length - MAX_UNLABELED)) delete unlabeledVideos[old];
-  }
-  await chrome.storage.local.set({ unlabeledVideos });
+function rememberUnlabeled(id) {
+  return updateStorage(async () => {
+    const { unlabeledVideos = {} } = await chrome.storage.local.get('unlabeledVideos');
+    unlabeledVideos[id] = Date.now();
+    const ids = Object.keys(unlabeledVideos);
+    if (ids.length > MAX_UNLABELED) {
+      ids.sort((a, b) => unlabeledVideos[a] - unlabeledVideos[b]);
+      for (const old of ids.slice(0, ids.length - MAX_UNLABELED)) delete unlabeledVideos[old];
+    }
+    await chrome.storage.local.set({ unlabeledVideos });
+  });
 }
 
 /** Resolves to true or false, or to null when the lookup failed. */

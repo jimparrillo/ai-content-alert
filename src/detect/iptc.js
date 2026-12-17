@@ -4,19 +4,29 @@
 import { classifyDst, stronger } from './dst.js';
 import { latin1 } from './bytes.js';
 
-const ATTR = /Iptc4xmpExt:DigitalSourceType\s*=\s*["']([^"']+)["']/g;
-const ELEM = /<Iptc4xmpExt:DigitalSourceType(?:\s[^>]*)?>\s*([^<\s]+)\s*</g;
-const RESOURCE = /<Iptc4xmpExt:DigitalSourceType[^>]*rdf:resource\s*=\s*["']([^"']+)["']/g;
+// Each pattern is matched only in a short window after an occurrence of the property name, and only the first
+// few occurrences are read, so crafted files can't make the search slow. A real XMP packet names it once or twice.
+const NAME = 'Iptc4xmpExt:DigitalSourceType';
+const WINDOW = 400;
+const MAX_OCCURRENCES = 32;
+const ATTR = /^Iptc4xmpExt:DigitalSourceType\s*=\s*["']([^"']+)["']/;
+const ELEM = /^<Iptc4xmpExt:DigitalSourceType(?:\s[^>]*)?>\s*([^<\s]+)\s*</;
+const RESOURCE = /^<Iptc4xmpExt:DigitalSourceType[^>]*rdf:resource\s*=\s*["']([^"']+)["']/;
 
 export function readIptc(bytes) {
   const text = latin1(bytes);
-  if (!text.includes('DigitalSourceType')) return null;
   let verdict = null;
   let term = null;
-  for (const re of [ATTR, ELEM, RESOURCE]) {
-    re.lastIndex = 0;
-    for (const m of text.matchAll(re)) {
-      const v = classifyDst(m[1]);
+  let from = 0;
+  for (let n = 0; n < MAX_OCCURRENCES; n++) {
+    const at = text.indexOf(NAME, from);
+    if (at < 0) break;
+    from = at + NAME.length;
+    const start = text[at - 1] === '<' ? at - 1 : at;
+    const window = text.slice(start, start + WINDOW);
+    for (const re of [ATTR, ELEM, RESOURCE]) {
+      const m = window.match(re);
+      const v = m && classifyDst(m[1]);
       if (v && stronger(v, verdict) !== verdict) {
         verdict = stronger(v, verdict);
         term = m[1].split('/').pop();

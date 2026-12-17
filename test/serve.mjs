@@ -17,7 +17,7 @@ export function serve(port = 8787) {
       res.end(body);
     } catch { res.writeHead(404).end('not found'); }
   });
-  return new Promise((resolve) => server.listen(port, () => resolve(server)));
+  return new Promise((resolve) => server.listen(port, 'localhost', () => resolve(server)));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

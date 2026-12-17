@@ -13,7 +13,9 @@ let flaggedVideoIds = new Set();
 const flagged = new Map();
 /** Elements already sent for checking, keyed by the URL that was checked. */
 let checked = new WeakMap();
-/** Images waiting to finish loading before their size is known. */
+/** Wait before checking again a file that couldn't be downloaded. */
+const CHECK_RETRY_MS = 60 * 1000;
+/** Images and videos waiting to load before their size is known. */
 const waiting = new WeakSet();
 
 // ---------- Overlay layer (shadow DOM, so page styles can't reach it) ----------
@@ -213,7 +215,10 @@ function bigEnough(el) {
     if (!el.complete) return null; // not loaded yet
     return el.naturalWidth >= MIN_SIDE && el.naturalHeight >= MIN_SIDE;
   }
-  return true;
+  // Videos are checked once the page has loaded their metadata, so a page can't make the extension
+  // download videos it never loads itself.
+  if (el.readyState < HTMLMediaElement.HAVE_METADATA) return null;
+  return el.videoWidth >= MIN_SIDE && el.videoHeight >= MIN_SIDE;
 }
 
 async function check(el) {
@@ -228,7 +233,8 @@ async function check(el) {
   if (size === null) {
     if (!waiting.has(el)) {
       waiting.add(el);
-      el.addEventListener('load', () => { waiting.delete(el); check(el); }, { once: true });
+      const loaded = el instanceof HTMLVideoElement ? 'loadedmetadata' : 'load';
+      el.addEventListener(loaded, () => { waiting.delete(el); check(el); }, { once: true });
     }
     return;
   }
@@ -239,6 +245,10 @@ async function check(el) {
     result = await chrome.runtime.sendMessage({ type: 'analyze', url: parsed.href });
   } catch { return; }
   if (checked.get(el) !== url) return; // src changed while waiting
+  if (result?.failed) { // couldn't be downloaded; try again later
+    setTimeout(() => { if (checked.get(el) === url) { checked.delete(el); scheduleScan(); } }, CHECK_RETRY_MS);
+    return;
+  }
   if (result) flag(el, result, `url:${url}`);
   else if (flagged.get(el)?.key?.startsWith('url:')) unflag(el);
 }
