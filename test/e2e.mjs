@@ -2,7 +2,8 @@
 // Run with: npm test
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { mkdtemp } from 'node:fs/promises';
+import http from 'node:http';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as esbuild from 'esbuild';
@@ -197,6 +198,65 @@ try {
     check('without WebGPU, likely AI flags nothing', (await ytCounts()).likely === 0, JSON.stringify(await ytCounts()));
     console.log('SKIP  likely AI checks that need WebGPU');
   }
+
+  // Background lookups, called from an extension page with the network stubbed where a failure is needed.
+  const ext = await context.newPage();
+  await ext.goto(`chrome-extension://${new URL(worker.url()).host}/popup/popup.html`);
+  const ask = (msg) => ext.evaluate((m) => chrome.runtime.sendMessage(m), msg);
+  const remembered = (id) => worker.evaluate(async (id) => {
+    const { unlabeledVideos = {} } = await chrome.storage.local.get('unlabeledVideos');
+    return id in unlabeledVideos;
+  }, id);
+  /** Answers watch-page requests with the given status and body. A status of 0 means the network is down. */
+  const stubWatch = (status, body = '') => worker.evaluate(([status, body]) => {
+    globalThis.realFetch ??= globalThis.fetch;
+    globalThis.watchRequests = 0;
+    globalThis.fetch = async (url, init) => {
+      if (!String(url).includes('/watch?')) return globalThis.realFetch(url, init);
+      globalThis.watchRequests++;
+      if (!status) throw new TypeError('Failed to fetch');
+      return new Response(body, { status });
+    };
+  }, [status, body]);
+  const WATCH = '<script>var ytInitialData = {"a":1};</script>';
+  const LABELED = `${WATCH}"label":"AI: Content was made with AI"`;
+
+  await stubWatch(0);
+  check('a failed lookup is not an answer', (await ask({ type: 'checkVideo', id: 'offlinevid1' })) === null);
+  check('a failed lookup is not saved as unlabeled', !(await remembered('offlinevid1')));
+  await stubWatch(200, '<title>Before you continue to YouTube</title>');
+  await ask({ type: 'checkVideo', id: 'consentvid1' });
+  check('a page that is not a watch page is not saved as unlabeled', !(await remembered('consentvid1')));
+  await stubWatch(200, WATCH);
+  check('an unlabeled video is saved as unlabeled', (await ask({ type: 'checkVideo', id: 'unlabeled01' })) === false && await remembered('unlabeled01'));
+  await stubWatch(200, LABELED);
+  check('a failed lookup is tried again and finds the label', (await ask({ type: 'checkVideo', id: 'offlinevid1' })) === true);
+  await stubWatch(429);
+  await ask({ type: 'checkVideo', id: 'ratelimit01' });
+  await ask({ type: 'checkVideo', id: 'ratelimit02' });
+  check('lookups stop while YouTube is limiting requests', (await worker.evaluate(() => globalThis.watchRequests)) === 1 && !(await remembered('ratelimit01')));
+  await worker.evaluate(() => { globalThis.fetch = globalThis.realFetch; });
+
+  // Files sent without a Content-Length header, so the size is only known by reading them.
+  const MB = 1024 * 1024;
+  let sent = 0;
+  const sample = await readFile(new URL('./pages/samples/ai-iptc.jpg', import.meta.url));
+  const chunked = http.createServer(async (req, res) => {
+    res.writeHead(200, { 'content-type': 'image/jpeg' });
+    if (req.url !== '/huge.jpg') { res.write(sample); res.end(); return; }
+    while (sent < 200 * MB && !res.destroyed) {
+      sent += MB;
+      if (!res.write(Buffer.alloc(MB))) await new Promise((r) => { const go = () => { res.off('drain', go); res.off('close', go); r(); }; res.on('drain', go); res.on('close', go); });
+    }
+    res.end();
+  });
+  await new Promise((r) => chunked.listen(PORT + 1, r));
+  const small = await ask({ type: 'analyze', url: `http://localhost:${PORT + 1}/small.jpg` });
+  check('a file with no stated size is still checked', small?.verdict === 'ai', JSON.stringify(small));
+  const huge = await ask({ type: 'analyze', url: `http://localhost:${PORT + 1}/huge.jpg` });
+  check('an oversized file with no stated size is dropped early', huge === null && sent < 60 * MB, `read ${sent / MB} MB`);
+  chunked.closeAllConnections();
+  chunked.close();
 } finally {
   await context.close();
   server.close();

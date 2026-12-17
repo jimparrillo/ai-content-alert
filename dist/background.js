@@ -5952,6 +5952,30 @@ ${val.stack}`;
   var WASM_URL = chrome.runtime.getURL("c2pa_bg.wasm");
   var cache = /* @__PURE__ */ new Map();
   var CACHE_LIMIT = 1e3;
+  async function readCapped(res, limit) {
+    const reader = res.body?.getReader();
+    if (!reader) return null;
+    const chunks = [];
+    let size = 0;
+    for (; ; ) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > limit) {
+        reader.cancel().catch(() => {
+        });
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, at);
+      at += chunk.length;
+    }
+    return bytes;
+  }
   async function fetchAndAnalyze(url) {
     const res = await fetch(url, { credentials: "omit", cache: "force-cache" });
     if (!res.ok) return null;
@@ -5960,8 +5984,8 @@ ${val.stack}`;
       res.body?.cancel();
       return null;
     }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.length > MAX_BYTES) return null;
+    const bytes = await readCapped(res, MAX_BYTES);
+    if (!bytes) return null;
     return analyzeBytes(bytes, res.headers.get("content-type") || "", WASM_URL);
   }
   function analyze(url) {
@@ -5987,19 +6011,27 @@ ${val.stack}`;
   }
   var UNLABELED_TTL = 7 * 24 * 60 * 60 * 1e3;
   var MAX_UNLABELED = 5e3;
+  var LIMITED_PAUSE = 5 * 60 * 1e3;
   var videoChecks = /* @__PURE__ */ new Map();
   var queue = [];
   var running = 0;
+  var pausedUntil = 0;
   async function readUntilLabel(id) {
     const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`, { credentials: "omit" });
-    if (!res.ok || !res.body) return false;
+    if (res.status === 429) pausedUntil = Date.now() + LIMITED_PAUSE;
+    if (!res.ok || !res.body) throw new Error(`watch page returned ${res.status}`);
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let tail = "";
+    let isWatchPage = false;
     for (; ; ) {
       const { value, done } = await reader.read();
-      if (done) return false;
+      if (done) {
+        if (!isWatchPage) throw new Error("not a watch page");
+        return false;
+      }
       const text = tail + decoder.decode(value, { stream: true });
+      isWatchPage ||= text.includes("ytInitialData");
       if (pageHtmlHasAiLabel(text)) {
         reader.cancel();
         return true;
@@ -6010,11 +6042,15 @@ ${val.stack}`;
   function pump() {
     while (running < 2 && queue.length) {
       const { id, resolve } = queue.shift();
+      if (Date.now() < pausedUntil) {
+        resolve(null);
+        continue;
+      }
       running++;
-      readUntilLabel(id).catch(() => false).then(async (labeled) => {
+      readUntilLabel(id).catch(() => null).then(async (labeled) => {
         running--;
         if (labeled) await rememberVideo(id);
-        else await rememberUnlabeled(id);
+        else if (labeled === false) await rememberUnlabeled(id);
         resolve(labeled);
         pump();
       });
@@ -6032,7 +6068,7 @@ ${val.stack}`;
   }
   async function checkVideo(id) {
     if (!videoChecks.has(id)) {
-      videoChecks.set(id, (async () => {
+      const check = (async () => {
         const { flaggedVideos = [], unlabeledVideos = {} } = await chrome.storage.local.get(["flaggedVideos", "unlabeledVideos"]);
         if (flaggedVideos.includes(id)) return true;
         if (unlabeledVideos[id] && Date.now() - unlabeledVideos[id] < UNLABELED_TTL) return false;
@@ -6040,7 +6076,11 @@ ${val.stack}`;
           queue.push({ id, resolve });
           pump();
         });
-      })());
+      })();
+      videoChecks.set(id, check);
+      check.catch(() => null).then((labeled) => {
+        if (labeled === null) videoChecks.delete(id);
+      });
     }
     return videoChecks.get(id);
   }

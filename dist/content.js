@@ -291,6 +291,7 @@
     else if (flagged.get(el)?.key?.startsWith("url:")) unflag(el);
   }
   var askedVideos = /* @__PURE__ */ new Set();
+  var LOOKUP_RETRY_MS = 5 * 60 * 1e3;
   var likelyVideos = /* @__PURE__ */ new Map();
   function nearViewport(el) {
     const r = el.getBoundingClientRect();
@@ -321,6 +322,10 @@
             flaggedVideoIds.add(vid);
             scheduleScan();
           }
+          if (labeled === null) setTimeout(() => {
+            askedVideos.delete(vid);
+            scheduleScan();
+          }, LOOKUP_RETRY_MS);
         }).catch(() => askedVideos.delete(vid));
       }
       if (settings.likely && !flaggedVideoIds.has(vid) && !likelyVideos.has(vid) && nearViewport(img)) {

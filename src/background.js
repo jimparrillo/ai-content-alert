@@ -8,13 +8,32 @@ const WASM_URL = chrome.runtime.getURL('c2pa_bg.wasm');
 const cache = new Map(); // url -> Promise<result | null>
 const CACHE_LIMIT = 1000;
 
+/** Reads a response's body, or returns null once it passes the limit. Not every server states a file's size. */
+async function readCapped(res, limit) {
+  const reader = res.body?.getReader();
+  if (!reader) return null;
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) { reader.cancel().catch(() => {}); return null; }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
+  return bytes;
+}
+
 async function fetchAndAnalyze(url) {
   const res = await fetch(url, { credentials: 'omit', cache: 'force-cache' });
   if (!res.ok) return null;
   const length = Number(res.headers.get('content-length') || 0);
   if (length > MAX_BYTES) { res.body?.cancel(); return null; }
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.length > MAX_BYTES) return null;
+  const bytes = await readCapped(res, MAX_BYTES);
+  if (!bytes) return null;
   return analyzeBytes(bytes, res.headers.get('content-type') || '', WASM_URL);
 }
 
@@ -48,23 +67,33 @@ async function setBadge(tabId, counts) {
 // A card's thumbnail carries no metadata, so the label is read from the video's own watch page.
 // Pages are about 1.3 MB, so lookups run two at a time, stop reading once a label is found,
 // and are cached: labeled ids forever (flaggedVideos), unlabeled ids for a week.
+// A lookup that fails resolves to null and isn't cached, so the video is checked again later.
 
 const UNLABELED_TTL = 7 * 24 * 60 * 60 * 1000;
 const MAX_UNLABELED = 5000;
-const videoChecks = new Map(); // id -> Promise<boolean>
+const LIMITED_PAUSE = 5 * 60 * 1000; // how long to stop asking after YouTube limits requests
+const videoChecks = new Map(); // id -> Promise<boolean | null>
 const queue = [];
 let running = 0;
+let pausedUntil = 0;
 
+/** Resolves to whether the video carries the label. Throws when the watch page couldn't be read. */
 async function readUntilLabel(id) {
   const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`, { credentials: 'omit' });
-  if (!res.ok || !res.body) return false;
+  if (res.status === 429) pausedUntil = Date.now() + LIMITED_PAUSE;
+  if (!res.ok || !res.body) throw new Error(`watch page returned ${res.status}`);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let tail = '';
+  let isWatchPage = false; // a consent or error page says nothing about the video
   for (;;) {
     const { value, done } = await reader.read();
-    if (done) return false;
+    if (done) {
+      if (!isWatchPage) throw new Error('not a watch page');
+      return false;
+    }
     const text = tail + decoder.decode(value, { stream: true });
+    isWatchPage ||= text.includes('ytInitialData');
     if (pageHtmlHasAiLabel(text)) { reader.cancel(); return true; }
     tail = text.slice(-PAGE_MARKER_MAX_LENGTH);
   }
@@ -73,11 +102,12 @@ async function readUntilLabel(id) {
 function pump() {
   while (running < 2 && queue.length) {
     const { id, resolve } = queue.shift();
+    if (Date.now() < pausedUntil) { resolve(null); continue; }
     running++;
-    readUntilLabel(id).catch(() => false).then(async (labeled) => {
+    readUntilLabel(id).catch(() => null).then(async (labeled) => {
       running--;
       if (labeled) await rememberVideo(id);
-      else await rememberUnlabeled(id);
+      else if (labeled === false) await rememberUnlabeled(id);
       resolve(labeled);
       pump();
     });
@@ -95,14 +125,17 @@ async function rememberUnlabeled(id) {
   await chrome.storage.local.set({ unlabeledVideos });
 }
 
+/** Resolves to true or false, or to null when the lookup failed. */
 async function checkVideo(id) {
   if (!videoChecks.has(id)) {
-    videoChecks.set(id, (async () => {
+    const check = (async () => {
       const { flaggedVideos = [], unlabeledVideos = {} } = await chrome.storage.local.get(['flaggedVideos', 'unlabeledVideos']);
       if (flaggedVideos.includes(id)) return true;
       if (unlabeledVideos[id] && Date.now() - unlabeledVideos[id] < UNLABELED_TTL) return false;
       return new Promise((resolve) => { queue.push({ id, resolve }); pump(); });
-    })());
+    })();
+    videoChecks.set(id, check);
+    check.catch(() => null).then((labeled) => { if (labeled === null) videoChecks.delete(id); });
   }
   return videoChecks.get(id);
 }
