@@ -52,6 +52,8 @@ npm run watch      # rebuilds on save
 npm test           # builds, then runs the end-to-end test in Chromium (needs Playwright)
 ```
 
+To rebuild the exact store package, see [BUILDING.md](BUILDING.md).
+
 `npm test` loads `dist/` into headless Chromium, opens `test/pages/index.html`, and checks flagging, badge, block, reveal, and pause, plus the YouTube adapter against a mock page. To run it on your Mac, install Playwright first with `npm i -D playwright && npx playwright install chromium`.
 
 ### Layout

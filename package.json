@@ -1,6 +1,6 @@
 {
   "name": "ai-content-alert",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Browser extension that flags images and videos labeled as AI-generated.",
   "scripts": {
     "build": "node build.mjs",
