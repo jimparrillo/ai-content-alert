@@ -1,4 +1,4 @@
 # GitHub Pages: serves README.md as the home page and PRIVACY.md at /PRIVACY.html.
 title: AI Content Alert
 description: Flags images and videos that are labeled as AI-generated, and can blur them until you choose to look.
-exclude: [dist, model, node_modules, safari, test, scripts, release, store/demo, package.json, package-lock.json, build.mjs, BUILDING.md]
+exclude: [dist, model, node_modules, safari, test, scripts, release, store/demo, package.json, package-lock.json, build.mjs]

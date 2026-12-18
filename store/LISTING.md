@@ -59,7 +59,11 @@ No. All code is in the package. The two WebAssembly files (C2PA reader and ONNX 
 
 ## Privacy policy URL
 
-https://claude.ai/artifact/RHW1kCoymukUJzvXY7KDRV (made from `store/privacy.html`; share it publicly first). Once the repository is public, `PRIVACY.md` on GitHub works too.
+https://jimparrillo.github.io/ai-content-alert/PRIVACY.html
+
+## Homepage URL
+
+https://jimparrillo.github.io/ai-content-alert/
 
 ## Support / contact email
 
