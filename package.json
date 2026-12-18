@@ -9,7 +9,7 @@
     "test:pages": "node test/serve.mjs",
     "package": "node build.mjs && node scripts/package.mjs"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "dependencies": {
     "@contentauth/c2pa-wasm": "0.15.4",
     "onnxruntime-web": "1.31.1"

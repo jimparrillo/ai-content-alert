@@ -84,3 +84,7 @@ To test with a browser you already have, point `PLAYWRIGHT_MODULE` at a `playwri
 - Card lookups download about 1 MB per video, without your YouTube cookies.
 - "Likely AI" fetches each video's full-size thumbnail from YouTube, also without cookies, because the small ones lose the detail the model needs. Scores are cached for a week. To trade missed AI against false flags, change `LIKELY_THRESHOLD` in `src/detect/likely.js`.
 - The test files were signed with a throwaway test certificate, so real C2PA validators will show them as untrusted.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Bundled components and their licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
