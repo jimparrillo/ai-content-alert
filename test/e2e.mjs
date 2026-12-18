@@ -13,7 +13,8 @@ import { readIptc } from '../src/detect/iptc.js';
 const require = createRequire(import.meta.url);
 // To use a browser that's already installed, set PLAYWRIGHT_MODULE (path to playwright-core) and BROWSER_CHANNEL (such as msedge).
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const dist = fileURLToPath(new URL('../dist', import.meta.url));
+// EXTENSION_DIR tests another unpacked copy, such as the Chrome store zip extracted.
+const dist = process.env.EXTENSION_DIR || fileURLToPath(new URL('../dist', import.meta.url));
 const PORT = 8788;
 const BASE = `http://localhost:${PORT}`;
 

@@ -14,7 +14,7 @@ npm ci            # installs the exact versions in package-lock.json
 npm run build     # writes dist/
 ```
 
-`dist/` then matches the uploaded package. The build:
+`dist/` then matches the uploaded Firefox package. `npm run package` writes the store zips to `release/`: the Firefox zip is `dist/` as it is, and the Chrome zip drops the Firefox-only manifest keys (`background.scripts` and `browser_specific_settings`). The build:
 
 - bundles `src/background.js` and `src/content/content.js` with esbuild (unminified, so the output is readable)
 - copies the manifest, CSS, popup and icons from `src/`

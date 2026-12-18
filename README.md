@@ -49,6 +49,7 @@ Needs Node 20 or later.
 npm install
 npm run build      # writes dist/
 npm run watch      # rebuilds on save
+npm run package    # writes the Chrome and Firefox store zips to release/
 npm test           # builds, then runs the end-to-end test in Chromium (needs Playwright)
 ```
 
