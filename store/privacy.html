@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Content Alert privacy policy</title>
+<meta name="claude:search" content="The privacy policy for the AI Content Alert browser extension. It explains that the extension collects no personal data, what it keeps on the device, and which network requests it makes to read AI labels. A plain, single-column legal notice set in dark text on white.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14121a);--ink:light-dark(#1d1b20,#ece6f0);--quiet:light-dark(#5f5b66,#b3adb9);--accent:light-dark(#5B2A86,#C9A7F0);--line:light-dark(#e4dfea,#34303b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Source Serif 4",Georgia,serif;overflow-x:clip}
+main{max-width:680px;margin:0 auto;padding:56px 20px 72px}
+h1{font:700 40px/1.08 "Red Hat Display",system-ui,sans-serif;margin:0 0 8px}
+.date{color:var(--quiet);font:15px system-ui,sans-serif;margin:0 0 28px}
+.lead{font-size:20px;line-height:1.5;border-left:4px solid var(--accent);padding-left:16px;margin:0 0 36px}
+h2{font:700 22px/1.2 "Red Hat Display",system-ui,sans-serif;margin:40px 0 10px;padding-top:20px;border-top:1px solid var(--line)}
+ul{padding-left:1.2em}li{margin:6px 0}
+a{color:var(--accent)}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Source+Serif+4:wght@400;600&display=swap">
+</head>
+<body>
+<main>
+  <h1>AI Content Alert privacy policy</h1>
+  <p class="date">Effective 17 December 2026</p>
+  <p class="lead">AI Content Alert doesn't collect, sell or share any personal information. Nothing you see or do is sent to the developer or to anyone else.</p>
+
+  <h2>What stays on your device</h2>
+  <p>The extension keeps these in your browser's local extension storage. They never leave your device:</p>
+  <ul>
+    <li>your settings: Block or Alert, the optional checks you turned on, and the sites where you paused it</li>
+    <li>a list of YouTube video IDs it has already checked, with the result, so it doesn't check them again. Unlabeled results expire after a week.</li>
+    <li>scores from the optional "Likely AI" check, which expire after a week</li>
+  </ul>
+  <p>Removing the extension deletes all of it.</p>
+
+  <h2>Network requests it makes</h2>
+  <p>To read AI labels, the extension downloads files to your device:</p>
+  <ul>
+    <li><strong>Images and videos on the page you're viewing</strong>, which the page has already loaded, to read their Content Credentials (C2PA) or IPTC labels. These requests don't include your cookies.</li>
+    <li><strong>YouTube watch pages</strong> for video cards, to read YouTube's "Altered or synthetic content" label. You can turn this off in the popup. These requests don't include your cookies.</li>
+    <li><strong>YouTube thumbnails</strong>, only if you turn on "Likely AI", to score them with a model that runs on your device.</li>
+  </ul>
+  <p>These requests go only to the sites that host the media. The developer runs no server, and the extension contains no analytics or tracking.</p>
+
+  <h2>Contact</h2>
+  <p>Email little-black-kitty@proton.me.</p>
+</main>
+</body>
+</html>
