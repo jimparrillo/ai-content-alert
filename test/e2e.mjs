@@ -256,6 +256,12 @@ try {
       return;
     }
     if (req.url === '/unloaded.mp4') unloadedRequests++;
+    if (req.url === '/altered.jpg' || req.url === '/signed.jpg') {
+      const signed = await readFile(new URL('./pages/samples/ai-c2pa.jpg', import.meta.url));
+      if (req.url === '/altered.jpg') signed[signed.length - 200] ^= 0xff; // a pixel byte changed after signing
+      res.writeHead(200, { 'content-type': 'image/jpeg' }).end(signed);
+      return;
+    }
     res.writeHead(200, { 'content-type': 'image/jpeg' });
     if (req.url.startsWith('/slow/')) {
       maxActive = Math.max(maxActive, ++active);
@@ -292,6 +298,11 @@ try {
   const secondTry = await ask({ type: 'analyze', url: flaky });
   check('a file that failed to download is checked again', !firstTry?.verdict && secondTry?.verdict === 'ai', JSON.stringify([firstTry, secondTry]));
 
+  const signedResult = await ask({ type: 'analyze', url: `http://localhost:${PORT + 1}/signed.jpg` });
+  check('an intact C2PA label is verified and names its signer', signedResult?.verdict === 'ai' && !signedResult.unverified && signedResult.signedBy === 'Test', JSON.stringify(signedResult));
+  const altered = await ask({ type: 'analyze', url: `http://localhost:${PORT + 1}/altered.jpg` });
+  check('a C2PA label on a changed file is flagged as unverified', altered?.verdict === 'ai' && altered.unverified === true, JSON.stringify(altered));
+
   const vids = await context.newPage();
   await vids.goto(`http://localhost:${PORT + 1}/videos.html`);
   await vids.waitForTimeout(2500);
@@ -316,6 +327,20 @@ try {
     `<Iptc4xmpExt:DigitalSourceType rdf:resource="${dst}"/>`,
   ].map((x) => readIptc(new TextEncoder().encode(`junk ${x} junk`))?.verdict);
   check('IPTC reader reads all three XMP spellings', spellings.every((v) => v === 'ai'), JSON.stringify(spellings));
+  // Cache cleanup runs once when the extension starts with old caches.
+  const restart = async (values) => {
+    await worker.evaluate((v) => chrome.storage.local.set(v), values);
+    const next = context.waitForEvent('serviceworker');
+    await worker.evaluate(() => chrome.runtime.reload()).catch(() => {});
+    worker = await next;
+    await new Promise((r) => setTimeout(r, 1000));
+    return worker.evaluate(() => chrome.storage.local.get(['cacheVersion', 'unlabeledVideos']));
+  };
+  let after = await restart({ cacheVersion: 1, unlabeledVideos: { stalevideo1: Date.now() } });
+  check('old unlabeled results are cleared once', after.cacheVersion === 2 && !after.unlabeledVideos, JSON.stringify(after));
+  after = await restart({ unlabeledVideos: { freshvideo1: Date.now() } });
+  check('newer unlabeled results are kept', !!after.unlabeledVideos?.freshvideo1, JSON.stringify(after));
+
   const addr = server.address().address;
   check('test server accepts local connections only', ['127.0.0.1', '::1'].includes(addr), addr);
 } finally {

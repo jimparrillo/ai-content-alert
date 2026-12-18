@@ -114,9 +114,18 @@
       return { tag: "Likely AI", text: "Looks AI-generated. This is a guess made on your device, not a label." };
     }
     const edited = result.verdict === "ai-edited";
+    const claim = edited ? "edited with AI" : "AI-generated";
+    if (result.unverified) {
+      return {
+        tag: `${edited ? "AI-edited" : "AI"} \xB7 ${result.source} (unverified)`,
+        text: `Marked as ${claim} by ${sourceLabel(result)}, but the signature doesn't match this file, so the label may have been altered or faked.`
+      };
+    }
     return {
       tag: `${edited ? "AI-edited" : "AI"} \xB7 ${result.source}`,
-      text: `Marked as ${edited ? "edited with AI" : "AI-generated"} by ${sourceLabel(result)}.`
+      text: `Marked as ${claim} by ${sourceLabel(result)}.`,
+      // Tooltip only, so the blur panel stays short.
+      note: result.source === "C2PA" ? `Signed by ${result.signedBy || "an unnamed signer"}, which isn't checked against a list of trusted signers.` : ""
     };
   }
   function render(el) {
@@ -138,10 +147,10 @@
       layer.append(m.tag);
       marks.set(el, m);
     }
-    const { tag, text } = describe(entry.result);
+    const { tag, text, note } = describe(entry.result);
     m.tag.textContent = tag;
     m.tag.classList.toggle("likely", entry.result.verdict === "likely-ai");
-    m.tag.title = text + (entry.result.detail ? ` (${entry.result.detail})` : "");
+    m.tag.title = text + (entry.result.detail ? ` (${entry.result.detail})` : "") + (note ? ` ${note}` : "");
     m.tag.setAttribute("aria-label", m.tag.title);
     if (isBlocked(entry)) {
       el.setAttribute("data-aica-blur", "");

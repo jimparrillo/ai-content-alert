@@ -83,6 +83,7 @@ To test with a browser you already have, point `PLAYWRIGHT_MODULE` at a `playwri
 - The YouTube adapter matches the label's wording rather than YouTube's class names, because those change often. It was checked against live GLUMLOT videos on 2026-12-17, where 5 of 14 search results carried YouTube's label. Videos the creator didn't disclose and YouTube didn't detect carry no label, so they can't be flagged.
 - Card lookups download about 1 MB per video, without your YouTube cookies.
 - "Likely AI" fetches each video's full-size thumbnail from YouTube, also without cookies, because the small ones lose the detail the model needs. Scores are cached for a week. To trade missed AI against false flags, change `LIKELY_THRESHOLD` in `src/detect/likely.js`.
+- A C2PA label whose signature no longer matches the file (changed after signing, or forged) is still flagged, but tagged "unverified". Signers aren't checked against a trust list, so the tag's tooltip names the signer instead.
 - The test files were signed with a throwaway test certificate, so real C2PA validators will show them as untrusted.
 
 ## License

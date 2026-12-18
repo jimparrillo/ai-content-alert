@@ -99,6 +99,16 @@ async function setBadge(tabId, counts) {
 
 const UNLABELED_TTL = 7 * 24 * 60 * 60 * 1000;
 const MAX_UNLABELED = 5000;
+
+// Before 0.2.1, a failed lookup was saved as "unlabeled" for a week. Bumping CACHE_VERSION clears those results once.
+const CACHE_VERSION = 2;
+async function migrateCaches() {
+  const { cacheVersion = 1 } = await chrome.storage.local.get('cacheVersion');
+  if (cacheVersion >= CACHE_VERSION) return;
+  await updateStorage(() => chrome.storage.local.remove('unlabeledVideos'));
+  await chrome.storage.local.set({ cacheVersion: CACHE_VERSION });
+}
+migrateCaches().catch(() => {});
 const LIMITED_PAUSE = 5 * 60 * 1000; // how long to stop asking after YouTube limits requests
 const videoChecks = new Map(); // id -> Promise<boolean | null>
 const queue = [];

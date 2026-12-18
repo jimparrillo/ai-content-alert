@@ -38,6 +38,9 @@ export function verdictFromManifestStore(store) {
     detail: term,
     signedBy: manifest.signature_info?.issuer || manifest.signature_info?.common_name || null,
     validation: store.validation_state || null,
+    // 'Invalid' means the signature no longer matches the file: it was changed after signing, or the label was forged.
+    // A valid signature from a signer that isn't on a trust list is still shown as a label, with the signer named.
+    unverified: store.validation_state === 'Invalid',
   };
 }
 
