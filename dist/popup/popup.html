@@ -23,19 +23,19 @@
   </section>
 
   <fieldset class="mode">
-    <legend>When media is labeled as AI</legend>
+    <legend>When a video or image is labeled as AI</legend>
     <label><input type="radio" name="mode" value="block"> <span><strong>Block</strong> Blur it until I click</span></label>
     <label><input type="radio" name="mode" value="alert"> <span><strong>Alert</strong> Tag it</span></label>
   </fieldset>
 
-  <label class="check"><input type="checkbox" id="block-edited"> <span>Also blur media that was only edited with AI</span></label>
-  <label class="check"><input type="checkbox" id="youtube-cards"> <span>Check YouTube video cards for YouTube's AI label <small>(loads each video's page)</small></span></label>
+  <label class="check"><input type="checkbox" id="youtube-cards"> <span>Look up YouTube's AI label for videos in search, home, and channel pages <small>(loads each video's page)</small></span></label>
   <label class="check"><input type="checkbox" id="likely"> <span>Guess if YouTube thumbnails are AI <small>(runs on this device, and is sometimes wrong)</small></span></label>
   <label class="check sub" id="block-likely-row"><input type="checkbox" id="block-likely"> <span>In Block mode, blur these guesses too</span></label>
   <p class="check-note" id="likely-unavailable" hidden>Guessing needs graphics acceleration (WebGPU), which isn't available in this browser.</p>
+  <label class="check"><input type="checkbox" id="block-edited"> <span>Also blur videos and images that were only edited with AI</span></label>
   <label class="check"><input type="checkbox" id="pause"> <span>Pause on <span id="pause-host">this site</span></span></label>
 
-  <p class="note">The count only includes media that's labeled as AI. Unlabeled media may still be AI-generated.</p>
+  <p class="note">Made for YouTube. On other sites, it reads AI labels inside image and video files. Anything unlabeled may still be AI-generated.</p>
   <script src="popup.js" type="module"></script>
 </body>
 </html>
