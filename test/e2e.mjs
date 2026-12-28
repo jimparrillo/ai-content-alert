@@ -155,7 +155,6 @@ try {
   const popup = await context.newPage();
   const cdp = await context.newCDPSession(popup);
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
-  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await popup.addInitScript(() => {
     chrome.runtime.getPlatformInfo = async () => ({ os: 'android' });
     chrome.permissions.contains = async () => false;
@@ -228,6 +227,20 @@ try {
     check('without WebGPU, likely AI flags nothing', (await ytCounts()).likely === 0, JSON.stringify(await ytCounts()));
     console.log('SKIP  likely AI checks that need WebGPU');
   }
+
+  // YouTube's own menus open over cards. The panel must not sit on top of them, and the card must stay blurred under them.
+  const onTop = () => results.evaluate((id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).localName;
+  }, ids.label);
+  await results.bringToFront();
+  check('the blur panel covers a blocked card', (await waitFor(onTop, 'aica-layer')) === 'aica-layer', await onTop());
+  await results.evaluate(() => document.body.insertAdjacentHTML('beforeend',
+    '<div id="menu" style="position:fixed;inset:0;background:#fff"><button style="width:100%;height:100%">Menu</button></div>'));
+  check('a menu opened over the card is not covered', (await waitFor(onTop, 'button')) === 'button', await onTop());
+  check('the card stays blurred under the menu', (await ytBlurred()).includes(ids.label));
+  await results.evaluate(() => document.getElementById('menu').remove());
+  check('the panel returns when the menu closes', (await waitFor(onTop, 'aica-layer')) === 'aica-layer', await onTop());
 
   // Background lookups, called from an extension page with the network stubbed where a failure is needed.
   const ext = await context.newPage();

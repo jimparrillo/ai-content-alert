@@ -3,6 +3,7 @@ const $ = (id) => document.getElementById(id);
 
 const SITES = { origins: ['<all_urls>'] };
 const isAndroid = chrome.runtime.getPlatformInfo().then((p) => p.os === 'android').catch(() => false);
+isAndroid.then((android) => document.documentElement.classList.toggle('phone', android));
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

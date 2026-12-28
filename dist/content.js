@@ -229,19 +229,32 @@
     for (const el of /* @__PURE__ */ new Set([...flagged.keys(), ...marks.keys()])) render(el);
     position();
   }
+  function coveredAt(x, y, box) {
+    let e = document.elementsFromPoint(x, y).find((e2) => e2 !== layerHost);
+    if (!e || box.contains(e)) return false;
+    for (; e && !e.contains(box); e = e.parentElement) if (getComputedStyle(e).position === "fixed") return true;
+    return false;
+  }
   var positionQueued = false;
   function position() {
     if (positionQueued) return;
     positionQueued = true;
     requestAnimationFrame(() => {
       positionQueued = false;
+      let bars = { top: 0, bottom: 0 };
       if (onYouTube && marks.size) {
-        const bars = fixedBars(document, innerHeight);
+        bars = fixedBars(document, innerHeight);
         layer.style.clipPath = `inset(${bars.top}px 0 ${bars.bottom}px)`;
       }
       for (const [el, m] of marks) {
-        const r = boxOf(el).getBoundingClientRect();
-        const visible = el.isConnected && r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+        const box = boxOf(el);
+        const r = box.getBoundingClientRect();
+        let visible = el.isConnected && r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+        if (visible && onYouTube) {
+          const x = (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2;
+          const y = (Math.max(r.top, bars.top) + Math.min(r.bottom, innerHeight - bars.bottom)) / 2;
+          visible = !coveredAt(x, y, box);
+        }
         m.tag.style.display = visible && !m.tag.hidden ? "" : "none";
         m.tag.style.left = `${Math.max(r.left, 0) + 6}px`;
         m.tag.style.top = `${Math.max(r.top, 0) + 6}px`;
@@ -499,7 +512,12 @@
     if (onYouTube) addEventListener("scroll", scheduleScan, { passive: true });
     addEventListener("resize", position, { passive: true });
     setInterval(position, 1e3);
-    if (onYouTube) addEventListener("yt-navigate-finish", scheduleScan);
+    if (onYouTube) {
+      addEventListener("yt-navigate-finish", scheduleScan);
+      addEventListener("click", () => {
+        for (const ms of [50, 400]) setTimeout(position, ms);
+      }, { capture: true, passive: true });
+    }
     scan();
     report();
   })();
