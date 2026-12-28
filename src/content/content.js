@@ -57,10 +57,14 @@ function isBlocked(entry) {
   return entry.result.verdict === 'ai' || (entry.result.verdict === 'ai-edited' && settings.blockEdited);
 }
 
-/** Tag text, explanation, and an optional note for the tooltip, for a flagged item. */
+/** Tag text, explanation, optional blur-panel wording, and an optional note for the tooltip, for a flagged item. */
 function describe(result) {
   if (result.verdict === 'likely-ai') {
-    return { tag: 'Likely AI', text: "Looks AI-generated. This is a guess made on your device, not a label." };
+    return {
+      tag: 'Likely AI',
+      text: 'Looks AI-generated. This is a guess made on your device, not a label.',
+      panel: 'Possibly AI generated thumbnail based on analysis, not a label.',
+    };
   }
   const edited = result.verdict === 'ai-edited';
   const claim = edited ? 'edited with AI' : 'AI-generated';
@@ -79,29 +83,40 @@ function describe(result) {
   };
 }
 
+/** The element to blur and cover for a flagged one: itself, except for YouTube's player. */
+function boxOf(el) {
+  return (onYouTube && el instanceof HTMLVideoElement && yt.playerBox(el)) || el;
+}
+
+function setBlur(el, m, on) {
+  const box = on ? boxOf(el) : null;
+  if (m.blurred && m.blurred !== box) m.blurred.removeAttribute('data-aica-blur');
+  box?.setAttribute('data-aica-blur', '');
+  m.blurred = box;
+}
+
 function render(el) {
   const entry = flagged.get(el);
   let m = marks.get(el);
   if (!entry) {
-    if (m) { m.tag.remove(); m.panel?.remove(); marks.delete(el); }
-    el.removeAttribute('data-aica-blur');
+    if (m) { setBlur(el, m, false); m.tag.remove(); m.panel?.remove(); marks.delete(el); }
     return;
   }
   if (!m) {
-    m = { tag: document.createElement('div'), panel: null };
+    m = { tag: document.createElement('div'), panel: null, blurred: null };
     m.tag.className = 'tag';
     m.tag.setAttribute('role', 'note');
     layer.append(m.tag);
     marks.set(el, m);
   }
-  const { tag, text, note } = describe(entry.result);
+  const { tag, text, note, panel = text } = describe(entry.result);
   m.tag.textContent = tag;
   m.tag.classList.toggle('likely', entry.result.verdict === 'likely-ai');
   m.tag.title = text + (entry.result.detail ? ` (${entry.result.detail})` : '') + (note ? ` ${note}` : '');
   m.tag.setAttribute('aria-label', m.tag.title);
 
   if (isBlocked(entry)) {
-    el.setAttribute('data-aica-blur', '');
+    setBlur(el, m, true);
     if (el instanceof HTMLVideoElement && !el.paused) el.pause();
     if (!m.panel) {
       m.panel = document.createElement('div');
@@ -123,11 +138,12 @@ function render(el) {
       layer.append(m.panel);
     }
     const what = el instanceof HTMLVideoElement ? 'video' : 'image';
-    m.panel.querySelector('p').textContent = text;
-    m.panel.querySelector('button').setAttribute('aria-label', `Show ${what}. ${text}`);
+    m.panel.querySelector('p').textContent = panel;
+    m.panel.title = panel; // small thumbnails have no room for the text
+    m.panel.querySelector('button').setAttribute('aria-label', `Show ${what}. ${panel}`);
     m.tag.hidden = true;
   } else {
-    el.removeAttribute('data-aica-blur');
+    setBlur(el, m, false);
     m.panel?.remove();
     m.panel = null;
     m.tag.hidden = false;
@@ -145,8 +161,12 @@ function position() {
   positionQueued = true;
   requestAnimationFrame(() => {
     positionQueued = false;
+    if (onYouTube && marks.size) {
+      const bars = yt.fixedBars(document, innerHeight);
+      layer.style.clipPath = `inset(${bars.top}px 0 ${bars.bottom}px)`; // keeps YouTube's own menus tappable
+    }
     for (const [el, m] of marks) {
-      const r = el.getBoundingClientRect();
+      const r = boxOf(el).getBoundingClientRect();
       const visible = el.isConnected && r.width > 0 && r.height > 0 &&
         r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
       m.tag.style.display = visible && !m.tag.hidden ? '' : 'none';
@@ -265,14 +285,30 @@ async function check(el) {
 
 /** Video ids already sent for a card lookup on this page. */
 const askedVideos = new Set();
-/** Wait before asking again about a video whose lookup failed. */
-const LOOKUP_RETRY_MS = 5 * 60 * 1000;
+/** Waits before asking again about a video whose lookup failed: soon at first, since most failures are brief, then rarely. */
+const LOOKUP_RETRIES_MS = [5 * 1000, 30 * 1000, 5 * 60 * 1000];
+const failedLookups = new Map(); // video id -> how many times in a row
 /** Video id -> whether its thumbnail looks AI-generated. Null while a check is running or if it can't run. */
 const likelyVideos = new Map();
 
 function nearViewport(el) {
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.bottom > -innerHeight && r.top < innerHeight * 2;
+}
+
+/** Asks the background whether a video carries YouTube's label, once per video, and rescans when it does. */
+function lookUpVideo(id) {
+  if (askedVideos.has(id)) return;
+  askedVideos.add(id);
+  const retry = () => {
+    const n = failedLookups.get(id) || 0;
+    failedLookups.set(id, n + 1);
+    setTimeout(() => { askedVideos.delete(id); scheduleScan(); }, LOOKUP_RETRIES_MS[Math.min(n, LOOKUP_RETRIES_MS.length - 1)]);
+  };
+  chrome.runtime.sendMessage({ type: 'checkVideo', id }).then((labeled) => {
+    if (labeled) { flaggedVideoIds.add(id); scheduleScan(); }
+    if (labeled === null) retry();
+  }).catch(retry); // the background was restarting, for example
 }
 
 function scanYouTube() {
@@ -292,13 +328,7 @@ function scanYouTube() {
   }
   for (const [img, vid] of yt.thumbnails(document)) {
     const entry = flagged.get(img);
-    if (!flaggedVideoIds.has(vid) && settings.youtubeCards && !askedVideos.has(vid) && nearViewport(img)) {
-      askedVideos.add(vid);
-      chrome.runtime.sendMessage({ type: 'checkVideo', id: vid }).then((labeled) => {
-        if (labeled) { flaggedVideoIds.add(vid); scheduleScan(); }
-        if (labeled === null) setTimeout(() => { askedVideos.delete(vid); scheduleScan(); }, LOOKUP_RETRY_MS);
-      }).catch(() => askedVideos.delete(vid));
-    }
+    if (!flaggedVideoIds.has(vid) && settings.youtubeCards && nearViewport(img)) lookUpVideo(vid);
     if (settings.likely && !flaggedVideoIds.has(vid) && !likelyVideos.has(vid) && nearViewport(img)) {
       likelyVideos.set(vid, null);
       chrome.runtime.sendMessage({ type: 'checkLikely', id: vid }).then((likely) => {

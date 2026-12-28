@@ -8,28 +8,28 @@ AI Content Alert
 
 ## Summary (132 characters max)
 
-Flags images and videos that are labeled as AI-generated, and can blur them until you choose to look.
+Spots videos labeled as AI-generated on YouTube, and blurs them until you choose to look. Checks media on other sites too.
 
 ## Description
 
-AI Content Alert looks for the labels that say an image or video was made with AI, and tells you when a page has them.
+See which YouTube videos are labeled as AI-generated before you click. AI Content Alert finds YouTube's own AI label and shows it right on the thumbnail.
 
-It reads three kinds of labels:
-• Content Credentials (C2PA) inside image and video files
-• IPTC "digital source type" metadata
-• YouTube's own "Altered or synthetic content" label, on watch pages and on video cards
+On YouTube:
+• Checks videos in search results, the home page, and channel pages, as well as the one you're watching
+• Block mode (the default) blurs labeled videos and their thumbnails, with a "Show anyway" button on each one
+• Alert mode tags them instead
+• The toolbar icon shows how many labeled items are on the page, and the popup splits them into detected, blocked, and revealed
+• You can pause it at any time
 
-What it does with them:
-• Block mode (the default) blurs labeled media, with a "Show anyway" button on each one
-• Alert mode tags labeled media instead, and says who labeled it
-• The toolbar icon shows how many labeled items are on the page, and the popup splits them into detected, blocked and revealed
-• You can pause it on any site
+Optional thumbnail check: an image model that runs on your device looks for thumbnails that are possibly AI-generated, even without a label. It's off by default, needs graphics acceleration (WebGPU), and is sometimes wrong. These guesses are marked separately and never counted as labels.
 
-Optional "Likely AI" for YouTube: an image model that runs on your device guesses whether a thumbnail is AI-generated. It's off by default, needs graphics acceleration (WebGPU), and its guesses are tagged separately and never counted as labels.
+On other sites: it also reads the AI labels stored inside image and video files, which are Content Credentials (C2PA) and IPTC "digital source type" metadata.
 
-Limits worth knowing: a missing label doesn't mean something is real. Most sites strip metadata on upload, and many AI images carry no label at all.
+Limits worth knowing: a missing label doesn't mean something is real. Many AI videos carry no label, and most sites strip that information from files on upload.
 
-Privacy: everything runs on your device. The extension sends nothing to the developer and has no analytics.
+Privacy: the checks run on your device. The extension sends nothing to the developer and has no analytics.
+
+AI Content Alert is an independent project, not affiliated with YouTube or Google.
 
 ## Category
 
@@ -41,12 +41,12 @@ English
 
 ## Single purpose
 
-Tell people when images and videos on a page are labeled as AI-generated, and optionally blur them.
+Tell people when videos and images are labeled as AI-generated, mainly on YouTube, and optionally blur them.
 
 ## Permission justifications
 
 - **storage:** saves the user's settings, and caches which YouTube videos have already been checked, so each is looked up once a week at most.
-- **Host permission (all sites):** the labels are inside the image and video files on whatever site the user visits, so the extension needs to read media from any site. It also reads YouTube watch pages for video cards. It only downloads media the page has already loaded, without the user's cookies, and reads it on the device.
+- **Host permission (all sites):** on YouTube, the extension reads watch pages to find YouTube's AI label for the videos listed on a page. On other sites, the labels are inside the image and video files, so it needs to read media from any site. It only downloads media the page has already loaded, without the user's cookies, and reads it on the device.
 
 ## Remote code
 

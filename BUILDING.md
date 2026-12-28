@@ -5,7 +5,7 @@ These steps rebuild the files in `dist/`, which is what gets uploaded to browser
 ## Requirements
 
 - macOS, Linux or Windows
-- Node.js 20 (built with 20.11.1) and npm 10 (built with 10.2.4)
+- Node.js 20 or later with its bundled npm. Version 0.2.4 was built with Node.js 22.24.0 and npm 10.9.9 on Linux, and Node.js 24.14.0 gives identical files.
 
 ## Steps
 

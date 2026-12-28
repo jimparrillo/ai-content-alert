@@ -1,12 +1,12 @@
 # AI Content Alert
 
-A browser extension for Chrome and Firefox (Safari to follow) that flags images and videos labeled as AI-generated. It counts them on the toolbar icon, and it can blur them until you choose to look.
+A browser extension for Chrome and Firefox (Safari to follow) that shows which YouTube videos are labeled as AI-generated, right on their thumbnails. It counts them on the toolbar icon and blurs them until you choose to look. On other sites, it checks images and videos for AI labels too.
 
-By default it relies only on provenance signals, meaning labels the file or the site already carries:
+By default it relies only on provenance signals, meaning labels the site or the file already carries:
 
+- **YouTube's own AI label** (the "AI" badge after a video's title, and "How this was made: Made with AI" in the description). On watch pages it's read from the page. For video cards in search, home, and channel pages, the extension loads each card's watch page in the background, two at a time, and stops reading as soon as it finds the label. Results are cached, so each video is looked up once a week at most. You can turn card lookups off in the popup.
 - **C2PA Content Credentials** inside the file, read on-device with the open-source [c2pa-rs](https://github.com/contentauth/c2pa-rs) WebAssembly build.
 - **IPTC `DigitalSourceType`** in the file's XMP metadata.
-- **YouTube's own AI label** (the "AI" badge after a video's title, and "How this was made: Made with AI" in the description). On watch pages it's read from the page. For video cards in search, home, and channel pages, the extension loads each card's watch page in the background, two at a time, and stops reading as soon as it finds the label. Results are cached, so each video is looked up once a week at most. You can turn card lookups off in the popup.
 
 A flag means the source says the media is AI. A missing flag doesn't mean it's real, because most platforms strip metadata on upload.
 
@@ -35,7 +35,7 @@ The built extension is already in `dist/`.
 | | Alert mode | Block mode (default) |
 | --- | --- | --- |
 | AI-generated media | Small "AI · source" tag | Blurred, with "Show anyway" |
-| AI-edited media (`compositeWithTrainedAlgorithmicMedia`) | "AI-edited" tag | Tag only, unless "Also blur media that was only edited with AI" is on |
+| AI-edited media (`compositeWithTrainedAlgorithmicMedia`) | "AI-edited" tag | Tag only, unless "Also blur videos and images that were only edited with AI" is on |
 | Toolbar badge | Count on this tab | Same count |
 | Popup | Detected, blocked, and revealed counts, mode, AI-edited setting, pause on this site | Same |
 
