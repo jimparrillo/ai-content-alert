@@ -17,7 +17,7 @@ Mozilla never accepts the same version number twice, even across self-distribute
 
 ## Platforms
 
-Firefox and Firefox for Android, both 142 or later. Mozilla reads `gecko_android` in the manifest as "works on Android". Version 0.3.0 was tested in Firefox 162 on an Android 14 emulator.
+Firefox 140 or later, and Firefox for Android 142 or later. Mozilla reads `gecko_android` in the manifest as "works on Android". Version 0.3.0 was tested in Firefox 162 on an Android 14 emulator.
 
 ## Name
 
