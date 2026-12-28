@@ -85,9 +85,9 @@ function describe(result) {
   };
 }
 
-/** The element to blur and cover for a flagged one: itself, except for the player on YouTube's phone site. */
+/** The element to blur and cover for a flagged one: itself, except for YouTube's player. */
 function boxOf(el) {
-  return (onPhoneYouTube && el instanceof HTMLVideoElement && yt.phonePlayerBox(el)) || el;
+  return (onYouTube && el instanceof HTMLVideoElement && yt.playerBox(el)) || el;
 }
 
 function setBlur(el, m, on) {
@@ -165,8 +165,8 @@ function position() {
   positionQueued = true;
   requestAnimationFrame(() => {
     positionQueued = false;
-    if (onPhoneYouTube && marks.size) {
-      const bars = yt.phoneBars(document, innerHeight);
+    if (onYouTube && marks.size) {
+      const bars = yt.fixedBars(document, innerHeight);
       layer.style.clipPath = `inset(${bars.top}px 0 ${bars.bottom}px)`; // keeps YouTube's own menus tappable
     }
     for (const [el, m] of marks) {

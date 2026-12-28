@@ -59,11 +59,11 @@
   function playerVideo(doc) {
     return doc.querySelector("#movie_player video, ytd-reel-video-renderer[is-active] video, ytd-shorts video, video.html5-main-video");
   }
-  function phonePlayerBox(video) {
+  function playerBox(video) {
     return video.closest("a[href]") ? null : video.closest("#movie_player");
   }
-  function phoneBars(doc, height) {
-    const top = doc.querySelector("ytm-mobile-topbar-renderer")?.getBoundingClientRect();
+  function fixedBars(doc, height) {
+    const top = doc.querySelector("ytm-mobile-topbar-renderer, #masthead-container")?.getBoundingClientRect();
     const bottom = doc.querySelector("ytm-pivot-bar-renderer")?.getBoundingClientRect();
     return {
       top: top?.height ? Math.max(0, top.bottom) : 0,
@@ -150,7 +150,7 @@
     };
   }
   function boxOf(el) {
-    return onPhoneYouTube && el instanceof HTMLVideoElement && phonePlayerBox(el) || el;
+    return onYouTube && el instanceof HTMLVideoElement && playerBox(el) || el;
   }
   function setBlur(el, m, on) {
     const box = on ? boxOf(el) : null;
@@ -230,8 +230,8 @@
     positionQueued = true;
     requestAnimationFrame(() => {
       positionQueued = false;
-      if (onPhoneYouTube && marks.size) {
-        const bars = phoneBars(document, innerHeight);
+      if (onYouTube && marks.size) {
+        const bars = fixedBars(document, innerHeight);
         layer.style.clipPath = `inset(${bars.top}px 0 ${bars.bottom}px)`;
       }
       for (const [el, m] of marks) {

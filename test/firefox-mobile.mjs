@@ -1,18 +1,10 @@
 // Live check of the phone version: runs dist/ in real Firefox, set to look like Firefox for Android, on m.youtube.com.
 // It uses the internet and finds labeled videos by searching, so it isn't part of npm test.
 // It doesn't replace a test on a phone: Android's own menus, permissions and memory limits aren't covered.
-// Usage: npm run test:firefox-mobile  (set FIREFOX to the Firefox program if it isn't in the usual Mac place)
-import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+// Usage: npm run test:firefox-mobile  (SHOTS=folder also saves screenshots)
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const FIREFOX = process.env.FIREFOX || '/Applications/Firefox.app/Contents/MacOS/firefox';
-const UA = 'Mozilla/5.0 (Android 15; Mobile; rv:146.0) Gecko/146.0 Firefox/146.0';
-const dist = fileURLToPath(new URL('../dist', import.meta.url)).replace(/\/$/, '');
-const shots = process.env.SHOTS; // folder for screenshots, optional
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { sleep, withPhoneFirefox } from './firefox.mjs';
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -20,56 +12,9 @@ function check(name, ok, detail = '') {
   if (!ok) failures++;
 }
 
-const profile = await mkdtemp(join(tmpdir(), 'aica-ff-'));
-await writeFile(join(profile, 'user.js'), [
-  ['general.useragent.override', UA], ['remote.active-protocols', 1], ['ui.primaryPointerCapabilities', 1], ['ui.allPointerCapabilities', 1],
-  ['browser.shell.checkDefaultBrowser', false], ['datareporting.policy.dataSubmissionEnabled', false], ['media.volume_scale', '0'],
-].map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('\n'));
-
-const firefox = spawn(FIREFOX, ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port', '0'], { stdio: ['ignore', 'ignore', 'pipe'] });
-const closed = new Promise((r) => firefox.on('exit', r));
-try {
-  const address = await new Promise((resolve, reject) => {
-    let log = '';
-    firefox.stderr.on('data', (d) => { log += d; const m = log.match(/WebDriver BiDi listening on (ws:\S+)/); if (m) resolve(m[1]); });
-    firefox.on('exit', () => reject(new Error(`Firefox closed early: ${log}`)));
-    setTimeout(() => reject(new Error(`Firefox didn't start: ${log}`)), 20000);
-  });
-  const ws = new WebSocket(`${address}/session`);
-  await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('no connection to Firefox')); });
-  let next = 1;
-  const calls = new Map();
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    const c = calls.get(m.id);
-    if (c) { calls.delete(m.id); m.type === 'error' ? c.reject(new Error(`${m.error}: ${m.message}`)) : c.resolve(m.result); }
-  };
-  const send = (method, params = {}) => new Promise((resolve, reject) => { calls.set(next, { resolve, reject }); ws.send(JSON.stringify({ id: next++, method, params })); });
-
-  await send('session.new', { capabilities: {} });
-  await send('webExtension.install', { extensionData: { type: 'path', path: dist } });
-
-  const open = async (url, wait = 'interactive') => {
-    const { context } = await send('browsingContext.create', { type: 'tab' });
-    await send('browsingContext.setViewport', { context, viewport: { width: 412, height: 800 } });
-    await send('browsingContext.navigate', { context, url, wait });
-    return context;
-  };
-  const run = async (context, fn, ...args) => {
-    const r = await send('script.evaluate', { target: { context }, awaitPromise: true, expression: `(async () => JSON.stringify(await (${fn})(...${JSON.stringify(args)})))()` });
-    if (r.type === 'exception') throw new Error(r.exceptionDetails.text);
-    return JSON.parse(r.result.value ?? 'null');
-  };
-  const until = async (fn, ms = 25000) => {
-    const end = Date.now() + ms;
-    for (;;) { const v = await fn().catch(() => null); if (v || Date.now() > end) return v; await sleep(500); }
-  };
+await withPhoneFirefox(async ({ send, open, run, until, shot: capture }) => {
   const shot = async (context, name) => {
-    if (!shots) return;
-    await send('browsingContext.activate', { context }); // hidden tabs don't redraw the overlay
-    await sleep(2500);
-    const { data } = await send('browsingContext.captureScreenshot', { context });
-    await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
+    if (process.env.SHOTS) await writeFile(join(process.env.SHOTS, `${name}.png`), await capture(context));
   };
   /** Which videos the page's own blurred elements belong to, and whether the player is blurred. */
   const state = () => {
@@ -155,10 +100,6 @@ try {
     const s = await watch.state();
     check('after moving to another video, the blur matches that video', now.id !== labeled && s.player === now.labeled, JSON.stringify({ now, s }));
   } else check('a related video to move to was found', false);
-} finally {
-  firefox.kill();
-  await closed;
-  await rm(profile, { recursive: true, force: true });
-}
+});
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

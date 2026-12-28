@@ -66,16 +66,16 @@ export function playerVideo(doc) {
 }
 
 /**
- * The phone site's player box. It draws a still image over the video until it plays, and the video itself can be
- * a different size, so blurring only the video would leave the picture showing. Null for card previews.
+ * The player's box. YouTube draws a still image over the video until it plays, and the video itself can be a different
+ * size or off the screen, so blurring only the video would leave the picture showing. Null for card previews.
  */
-export function phonePlayerBox(video) {
+export function playerBox(video) {
   return video.closest('a[href]') ? null : video.closest('#movie_player');
 }
 
-/** How far the phone site's fixed top and bottom bars reach into the screen, in px, so overlays can stay off them. */
-export function phoneBars(doc, height) {
-  const top = doc.querySelector('ytm-mobile-topbar-renderer')?.getBoundingClientRect();
+/** How far YouTube's fixed top and bottom bars reach into the screen, in px, so overlays can stay off them. */
+export function fixedBars(doc, height) {
+  const top = doc.querySelector('ytm-mobile-topbar-renderer, #masthead-container')?.getBoundingClientRect();
   const bottom = doc.querySelector('ytm-pivot-bar-renderer')?.getBoundingClientRect();
   return {
     top: top?.height ? Math.max(0, top.bottom) : 0,
