@@ -4,6 +4,7 @@ import * as yt from './adapters/youtube.js';
 
 const host = location.hostname;
 const onYouTube = yt.isYouTube(host);
+const onPhoneYouTube = yt.isMobileSite(host);
 
 let settings = { ...DEFAULT_SETTINGS };
 let paused = false;
@@ -28,6 +29,7 @@ shadow.innerHTML = `<style>
   .tag { position: fixed; pointer-events: auto; font: 600 11px/1 system-ui, -apple-system, sans-serif;
     color: #fff; background: #5B2A86; border-radius: 4px; padding: 4px 6px; letter-spacing: .02em;
     box-shadow: 0 0 0 1px rgba(255,255,255,.6); white-space: nowrap; }
+  .tag.open { white-space: normal; line-height: 1.35; max-width: min(28em, calc(100vw - 24px)); z-index: 1; }
   .tag.likely { background: #8A4B00; }
   .panel { position: fixed; pointer-events: auto; display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 8px; text-align: center; padding: 8px; box-sizing: border-box; overflow: hidden;
@@ -36,9 +38,13 @@ shadow.innerHTML = `<style>
   .panel button { font: 600 13px/1 system-ui, -apple-system, sans-serif; color: #2B0F45; background: #fff;
     border: 0; border-radius: 6px; padding: 8px 12px; cursor: pointer; }
   .panel button:focus-visible { outline: 3px solid #C9A7F0; outline-offset: 2px; }
+  .layer.phone .panel { pointer-events: none; } /* swipes and taps reach YouTube, so a blocked Short can be swiped past */
+  .layer.phone .panel button { pointer-events: auto; }
   .panel.small p { display: none; }
+  @media (pointer: coarse) { .tag { font-size: 12px; padding: 6px 8px; } .panel button { min-height: 40px; padding: 8px 16px; } }
 </style><div class="layer"></div>`;
 const layer = shadow.querySelector('.layer');
+layer.classList.toggle('phone', onPhoneYouTube);
 /** element -> { tag, panel } */
 const marks = new Map();
 
@@ -79,29 +85,43 @@ function describe(result) {
   };
 }
 
+/** The element to blur and cover for a flagged one: itself, except for the player on YouTube's phone site. */
+function boxOf(el) {
+  return (onPhoneYouTube && el instanceof HTMLVideoElement && yt.phonePlayerBox(el)) || el;
+}
+
+function setBlur(el, m, on) {
+  const box = on ? boxOf(el) : null;
+  if (m.blurred && m.blurred !== box) m.blurred.removeAttribute('data-aica-blur');
+  box?.setAttribute('data-aica-blur', '');
+  m.blurred = box;
+}
+
 function render(el) {
   const entry = flagged.get(el);
   let m = marks.get(el);
   if (!entry) {
-    if (m) { m.tag.remove(); m.panel?.remove(); marks.delete(el); }
-    el.removeAttribute('data-aica-blur');
+    if (m) { setBlur(el, m, false); m.tag.remove(); m.panel?.remove(); marks.delete(el); }
     return;
   }
   if (!m) {
-    m = { tag: document.createElement('div'), panel: null };
+    m = { tag: document.createElement('div'), panel: null, blurred: null };
     m.tag.className = 'tag';
     m.tag.setAttribute('role', 'note');
+    // Touch screens have no tooltips, so a tap swaps the short tag for the full explanation and back.
+    m.tag.addEventListener('click', () => { m.open = !m.open; render(el); });
     layer.append(m.tag);
     marks.set(el, m);
   }
   const { tag, text, note } = describe(entry.result);
-  m.tag.textContent = tag;
   m.tag.classList.toggle('likely', entry.result.verdict === 'likely-ai');
   m.tag.title = text + (entry.result.detail ? ` (${entry.result.detail})` : '') + (note ? ` ${note}` : '');
   m.tag.setAttribute('aria-label', m.tag.title);
+  m.tag.textContent = m.open ? m.tag.title : tag;
+  m.tag.classList.toggle('open', !!m.open);
 
   if (isBlocked(entry)) {
-    el.setAttribute('data-aica-blur', '');
+    setBlur(el, m, true);
     if (el instanceof HTMLVideoElement && !el.paused) el.pause();
     if (!m.panel) {
       m.panel = document.createElement('div');
@@ -127,7 +147,7 @@ function render(el) {
     m.panel.querySelector('button').setAttribute('aria-label', `Show ${what}. ${text}`);
     m.tag.hidden = true;
   } else {
-    el.removeAttribute('data-aica-blur');
+    setBlur(el, m, false);
     m.panel?.remove();
     m.panel = null;
     m.tag.hidden = false;
@@ -145,8 +165,12 @@ function position() {
   positionQueued = true;
   requestAnimationFrame(() => {
     positionQueued = false;
+    if (onPhoneYouTube && marks.size) {
+      const bars = yt.phoneBars(document, innerHeight);
+      layer.style.clipPath = `inset(${bars.top}px 0 ${bars.bottom}px)`; // keeps YouTube's own menus tappable
+    }
     for (const [el, m] of marks) {
-      const r = el.getBoundingClientRect();
+      const r = boxOf(el).getBoundingClientRect();
       const visible = el.isConnected && r.width > 0 && r.height > 0 &&
         r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
       m.tag.style.display = visible && !m.tag.hidden ? '' : 'none';
@@ -270,9 +294,21 @@ const LOOKUP_RETRY_MS = 5 * 60 * 1000;
 /** Video id -> whether its thumbnail looks AI-generated. Null while a check is running or if it can't run. */
 const likelyVideos = new Map();
 
+/** Phones look less far ahead, because each lookup uses mobile data. */
 function nearViewport(el) {
   const r = el.getBoundingClientRect();
-  return r.width > 0 && r.bottom > -innerHeight && r.top < innerHeight * 2;
+  const ahead = innerHeight * (onPhoneYouTube ? 0.5 : 1);
+  return r.width > 0 && r.bottom > -ahead && r.top < innerHeight + ahead;
+}
+
+/** Asks the background whether a video carries YouTube's label, once per video, and rescans when it does. */
+function lookUpVideo(id) {
+  if (askedVideos.has(id)) return;
+  askedVideos.add(id);
+  chrome.runtime.sendMessage({ type: 'checkVideo', id }).then((labeled) => {
+    if (labeled) { flaggedVideoIds.add(id); scheduleScan(); }
+    if (labeled === null) setTimeout(() => { askedVideos.delete(id); scheduleScan(); }, LOOKUP_RETRY_MS);
+  }).catch(() => askedVideos.delete(id));
 }
 
 function scanYouTube() {
@@ -280,25 +316,22 @@ function scanYouTube() {
   const video = yt.playerVideo(document);
   if (video) {
     const entry = flagged.get(video);
-    if (id && yt.hasAiLabel(document, id)) {
+    const preview = !!video.closest('a[href]'); // the phone site plays card previews in the same player
+    if (id && !preview && onPhoneYouTube && !flaggedVideoIds.has(id)) lookUpVideo(id);
+    if (id && !preview && (flaggedVideoIds.has(id) || yt.hasAiLabel(document, id))) {
       flag(video, { verdict: 'ai', source: 'YouTube', detail: 'YouTube AI label' }, `yt:${id}`);
       if (!flaggedVideoIds.has(id)) {
         flaggedVideoIds.add(id);
         chrome.runtime.sendMessage({ type: 'rememberVideo', id }).catch(() => {});
       }
-    } else if (entry?.key?.startsWith('yt:') && entry.key !== `yt:${id}`) {
+    } else if ((entry?.key?.startsWith('yt:') && (preview || entry.key !== `yt:${id}`)) ||
+               (!preview && /^(thumb|likely):/.test(entry?.key || ''))) {
       unflag(video); // same player element, new video without a label
     }
   }
   for (const [img, vid] of yt.thumbnails(document)) {
     const entry = flagged.get(img);
-    if (!flaggedVideoIds.has(vid) && settings.youtubeCards && !askedVideos.has(vid) && nearViewport(img)) {
-      askedVideos.add(vid);
-      chrome.runtime.sendMessage({ type: 'checkVideo', id: vid }).then((labeled) => {
-        if (labeled) { flaggedVideoIds.add(vid); scheduleScan(); }
-        if (labeled === null) setTimeout(() => { askedVideos.delete(vid); scheduleScan(); }, LOOKUP_RETRY_MS);
-      }).catch(() => askedVideos.delete(vid));
-    }
+    if (!flaggedVideoIds.has(vid) && settings.youtubeCards && nearViewport(img)) lookUpVideo(vid);
     if (settings.likely && !flaggedVideoIds.has(vid) && !likelyVideos.has(vid) && nearViewport(img)) {
       likelyVideos.set(vid, null);
       chrome.runtime.sendMessage({ type: 'checkLikely', id: vid }).then((likely) => {

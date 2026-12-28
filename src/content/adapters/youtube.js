@@ -6,11 +6,20 @@
 const LABEL_TEXT = /^(altered or synthetic content|ai-generated content|made with ai|ai-altered)$/i;
 const BADGE_LABEL = /content was made with ai|altered or synthetic content/i;
 // The same labels as they appear in the JSON inside a watch page's HTML.
-const PAGE_MARKERS = /Content was made with AI|"content":"Made with AI"|"content":"Altered or synthetic content"/;
+// Phones get m.youtube.com, where that JSON sits in a JavaScript string with its quotes written as \x22.
+const PAGE_MARKERS = /Content was made with AI|("|\\x22)content\1:\1(?:Made with AI|Altered or synthetic content)\1/;
 const VIDEO_LINK = /(?:\/watch\?(?:.*&)?v=|\/shorts\/)([\w-]{11})/;
 
 export function isYouTube(hostname) {
   return hostname === 'youtube.com' || hostname.endsWith('.youtube.com');
+}
+
+/**
+ * True on YouTube's phone site. Its watch pages show only a bare "AI" badge with nothing tying it to a video id, and its
+ * Shorts show no label at all, so there the playing video is looked up by id, the way cards are.
+ */
+export function isMobileSite(hostname) {
+  return hostname === 'm.youtube.com';
 }
 
 /** The id of the video playing on a watch or Shorts page, or null. */
@@ -56,13 +65,31 @@ export function playerVideo(doc) {
   return doc.querySelector('#movie_player video, ytd-reel-video-renderer[is-active] video, ytd-shorts video, video.html5-main-video');
 }
 
-/** Thumbnail images inside links to videos, as [img, videoId] pairs. */
+/**
+ * The phone site's player box. It draws a still image over the video until it plays, and the video itself can be
+ * a different size, so blurring only the video would leave the picture showing. Null for card previews.
+ */
+export function phonePlayerBox(video) {
+  return video.closest('a[href]') ? null : video.closest('#movie_player');
+}
+
+/** How far the phone site's fixed top and bottom bars reach into the screen, in px, so overlays can stay off them. */
+export function phoneBars(doc, height) {
+  const top = doc.querySelector('ytm-mobile-topbar-renderer')?.getBoundingClientRect();
+  const bottom = doc.querySelector('ytm-pivot-bar-renderer')?.getBoundingClientRect();
+  return {
+    top: top?.height ? Math.max(0, top.bottom) : 0,
+    bottom: bottom?.height ? Math.max(0, height - bottom.top) : 0,
+  };
+}
+
+/** Thumbnail images, and previews playing in their place, inside links to videos, as [element, videoId] pairs. */
 export function thumbnails(doc) {
   const out = [];
   for (const a of doc.querySelectorAll('a[href*="/watch?"], a[href*="/shorts/"]')) {
     const id = linkVideoId(a.getAttribute('href'));
     if (!id) continue;
-    for (const img of a.querySelectorAll('img')) out.push([img, id]);
+    for (const img of a.querySelectorAll('img, video')) out.push([img, id]);
   }
   return out;
 }

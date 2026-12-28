@@ -143,9 +143,37 @@ try {
     yt.pageHtmlHasAiLabel('..."accessibility":{"label":"AI: Content was made with AI"}...'),
     yt.pageHtmlHasAiLabel('..."trailingLabel":{"content":"Made with AI","commandRuns"...'),
     yt.pageHtmlHasAiLabel('..."title":"I made this with AI tools"...'),
+    yt.pageHtmlHasAiLabel(String.raw`...\x7b\x22content\x22:\x22Made with AI\x22...`), // as m.youtube.com writes it
+    yt.pageHtmlHasAiLabel(String.raw`...my favourite?\\n\\nMade with AI in mind...`),
   ]);
   check('card lookup spots the label in a watch page', html[0] && html[1], JSON.stringify(html));
   check('card lookup ignores titles that mention AI', !html[2]);
+  check('card lookup spots the label in a phone watch page', html[3] && !html[4], JSON.stringify(html));
+
+  // The popup on a phone: fills the width, scrolls no further than it, and leaves out what phones can't run.
+  const extId = new URL(worker.url()).host;
+  const popup = await context.newPage();
+  const cdp = await context.newCDPSession(popup);
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await popup.addInitScript(() => {
+    chrome.runtime.getPlatformInfo = async () => ({ os: 'android' });
+    chrome.permissions.contains = async () => false;
+  });
+  await popup.goto(`chrome-extension://${extId}/popup/popup.html`);
+  await popup.waitForTimeout(500);
+  const phone = await popup.evaluate(() => ({
+    width: document.body.offsetWidth, overflow: document.documentElement.scrollWidth - innerWidth,
+    likely: document.getElementById('likely-option').offsetHeight + document.getElementById('likely-unavailable').offsetHeight,
+    access: document.getElementById('access').offsetHeight > 0,
+    smallest: Math.min(...[...document.querySelectorAll('.mode label, .check, button')].map((e) => e.offsetHeight).filter(Boolean)),
+  }));
+  check('phone popup fills the screen without sideways scrolling', phone.width === 360 && phone.overflow <= 0, JSON.stringify(phone));
+  check('phone popup leaves out the on-device model', phone.likely === 0, JSON.stringify(phone));
+  check('phone popup has finger-sized controls', phone.smallest >= 44, JSON.stringify(phone));
+  check('popup offers to grant site access when it is missing', phone.access, JSON.stringify(phone));
+  if (process.env.SHOTS) await popup.screenshot({ path: join(process.env.SHOTS, 'popup.png') });
+  await popup.close();
 
   // "Likely AI" guesses, on a stand-in YouTube results page. Scores are seeded, so the outcome doesn't depend on the model.
   const now = Date.now();

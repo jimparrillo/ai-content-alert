@@ -1,7 +1,7 @@
 // Background: fetches media files and checks them for AI provenance, and keeps the toolbar badge current.
 import { analyzeBytes } from './detect/analyze.js';
 import { LIKELY_THRESHOLD, likelyAvailable, scoreImage } from './detect/likely.js';
-import { MAX_BYTES, MAX_REMEMBERED_VIDEOS, badgeText } from './shared.js';
+import { MAX_BYTES, MAX_BYTES_ANDROID, MAX_REMEMBERED_VIDEOS, badgeText, isAndroid } from './shared.js';
 import { pageHtmlHasAiLabel, PAGE_MARKER_MAX_LENGTH } from './content/adapters/youtube.js';
 
 const WASM_URL = chrome.runtime.getURL('c2pa_bg.wasm');
@@ -51,11 +51,12 @@ async function readCapped(res, limit) {
 }
 
 async function fetchAndAnalyze(url) {
+  const limit = (await isAndroid()) ? MAX_BYTES_ANDROID : MAX_BYTES;
   const res = await fetch(url, { credentials: 'omit', cache: 'force-cache' });
   if (!res.ok) return null;
   const length = Number(res.headers.get('content-length') || 0);
-  if (length > MAX_BYTES) { res.body?.cancel(); return null; }
-  const bytes = await readCapped(res, MAX_BYTES);
+  if (length > limit) { res.body?.cancel(); return null; }
+  const bytes = await readCapped(res, limit);
   if (!bytes) return null;
   return analyzeBytes(bytes, res.headers.get('content-type') || '', WASM_URL);
 }
@@ -93,7 +94,7 @@ async function setBadge(tabId, counts) {
 
 // ---------- YouTube video cards ----------
 // A card's thumbnail carries no metadata, so the label is read from the video's own watch page.
-// Pages are about 1.3 MB, so lookups run two at a time, stop reading once a label is found,
+// Pages are about 1.3 MB (0.3 MB compressed; half that from the phone site), so lookups run two at a time, stop reading once a label is found,
 // and are cached: labeled ids forever (flaggedVideos), unlabeled ids for a week.
 // A lookup that fails resolves to null and isn't cached, so the video is checked again later.
 

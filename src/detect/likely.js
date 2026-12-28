@@ -1,5 +1,6 @@
 // "Likely AI" check: scores a YouTube thumbnail with an on-device image model. The result is a guess, not a
 // provenance signal, so it's opt-in and kept apart from the labels read elsewhere. Model details: model/NOTICES.txt.
+import { isAndroid } from '../shared.js';
 import * as ort from '../../node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs';
 
 // Thumbnails scoring at least this are called likely AI. Measured on live channel pages on 2026-12-17, with one AI
@@ -17,9 +18,11 @@ let gpuCheck = null;
 let sessionPromise = null;
 let idleTimer = 0;
 
-/** True when hardware WebGPU is available. On the CPU one thumbnail takes seconds, so there's no fallback. */
+/** True when hardware WebGPU is available. On the CPU one thumbnail takes seconds, so there's no fallback.
+ * Phones are left out: the model needs more memory than Android reliably gives an extension. */
 export function likelyAvailable() {
   gpuCheck ??= (async () => {
+    if (await isAndroid()) return false;
     const adapter = await navigator.gpu?.requestAdapter();
     return !!adapter && !adapter.info?.isFallbackAdapter;
   })().catch(() => false);

@@ -1734,6 +1734,20 @@ ${val.stack}`;
     return c2pa || iptc || null;
   }
 
+  // src/shared.js
+  var MAX_BYTES = 25 * 1024 * 1024;
+  var MAX_BYTES_ANDROID = 10 * 1024 * 1024;
+  var MAX_REMEMBERED_VIDEOS = 2e3;
+  var androidCheck = null;
+  function isAndroid() {
+    androidCheck ??= chrome.runtime.getPlatformInfo().then((p) => p.os === "android").catch(() => false);
+    return androidCheck;
+  }
+  function badgeText(n) {
+    if (!n) return "";
+    return n > 99 ? "99+" : String(n);
+  }
+
   // node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs
   var nn = Object.defineProperty;
   var Oc = Object.getOwnPropertyDescriptor;
@@ -5880,6 +5894,7 @@ ${val.stack}`;
   var idleTimer = 0;
   function likelyAvailable() {
     gpuCheck ??= (async () => {
+      if (await isAndroid()) return false;
       const adapter = await navigator.gpu?.requestAdapter();
       return !!adapter && !adapter.info?.isFallbackAdapter;
     })().catch(() => false);
@@ -5944,16 +5959,8 @@ ${val.stack}`;
     }
   }
 
-  // src/shared.js
-  var MAX_BYTES = 25 * 1024 * 1024;
-  var MAX_REMEMBERED_VIDEOS = 2e3;
-  function badgeText(n) {
-    if (!n) return "";
-    return n > 99 ? "99+" : String(n);
-  }
-
   // src/content/adapters/youtube.js
-  var PAGE_MARKERS = /Content was made with AI|"content":"Made with AI"|"content":"Altered or synthetic content"/;
+  var PAGE_MARKERS = /Content was made with AI|("|\\x22)content\1:\1(?:Made with AI|Altered or synthetic content)\1/;
   function pageHtmlHasAiLabel(html) {
     return PAGE_MARKERS.test(html);
   }
@@ -6008,14 +6015,15 @@ ${val.stack}`;
     return bytes;
   }
   async function fetchAndAnalyze(url) {
+    const limit = await isAndroid() ? MAX_BYTES_ANDROID : MAX_BYTES;
     const res = await fetch(url, { credentials: "omit", cache: "force-cache" });
     if (!res.ok) return null;
     const length = Number(res.headers.get("content-length") || 0);
-    if (length > MAX_BYTES) {
+    if (length > limit) {
       res.body?.cancel();
       return null;
     }
-    const bytes = await readCapped(res, MAX_BYTES);
+    const bytes = await readCapped(res, limit);
     if (!bytes) return null;
     return analyzeBytes(bytes, res.headers.get("content-type") || "", WASM_URL);
   }
