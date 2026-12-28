@@ -55,6 +55,17 @@
   function playerVideo(doc) {
     return doc.querySelector("#movie_player video, ytd-reel-video-renderer[is-active] video, ytd-shorts video, video.html5-main-video");
   }
+  function playerBox(video) {
+    return video.closest("a[href]") ? null : video.closest("#movie_player");
+  }
+  function fixedBars(doc, height) {
+    const top = doc.querySelector("ytm-mobile-topbar-renderer, #masthead-container")?.getBoundingClientRect();
+    const bottom = doc.querySelector("ytm-pivot-bar-renderer")?.getBoundingClientRect();
+    return {
+      top: top?.height ? Math.max(0, top.bottom) : 0,
+      bottom: bottom?.height ? Math.max(0, height - bottom.top) : 0
+    };
+  }
   function thumbnails(doc) {
     const out = [];
     for (const a of doc.querySelectorAll('a[href*="/watch?"], a[href*="/shorts/"]')) {
@@ -132,20 +143,29 @@
       note: result.source === "C2PA" ? `Signed by ${result.signedBy || "an unnamed signer"}, which isn't checked against a list of trusted signers.` : ""
     };
   }
+  function boxOf(el) {
+    return onYouTube && el instanceof HTMLVideoElement && playerBox(el) || el;
+  }
+  function setBlur(el, m, on) {
+    const box = on ? boxOf(el) : null;
+    if (m.blurred && m.blurred !== box) m.blurred.removeAttribute("data-aica-blur");
+    box?.setAttribute("data-aica-blur", "");
+    m.blurred = box;
+  }
   function render(el) {
     const entry = flagged.get(el);
     let m = marks.get(el);
     if (!entry) {
       if (m) {
+        setBlur(el, m, false);
         m.tag.remove();
         m.panel?.remove();
         marks.delete(el);
       }
-      el.removeAttribute("data-aica-blur");
       return;
     }
     if (!m) {
-      m = { tag: document.createElement("div"), panel: null };
+      m = { tag: document.createElement("div"), panel: null, blurred: null };
       m.tag.className = "tag";
       m.tag.setAttribute("role", "note");
       layer.append(m.tag);
@@ -157,7 +177,7 @@
     m.tag.title = text + (entry.result.detail ? ` (${entry.result.detail})` : "") + (note ? ` ${note}` : "");
     m.tag.setAttribute("aria-label", m.tag.title);
     if (isBlocked(entry)) {
-      el.setAttribute("data-aica-blur", "");
+      setBlur(el, m, true);
       if (el instanceof HTMLVideoElement && !el.paused) el.pause();
       if (!m.panel) {
         m.panel = document.createElement("div");
@@ -184,7 +204,7 @@
       m.panel.querySelector("button").setAttribute("aria-label", `Show ${what}. ${panel}`);
       m.tag.hidden = true;
     } else {
-      el.removeAttribute("data-aica-blur");
+      setBlur(el, m, false);
       m.panel?.remove();
       m.panel = null;
       m.tag.hidden = false;
@@ -200,8 +220,12 @@
     positionQueued = true;
     requestAnimationFrame(() => {
       positionQueued = false;
+      if (onYouTube && marks.size) {
+        const bars = fixedBars(document, innerHeight);
+        layer.style.clipPath = `inset(${bars.top}px 0 ${bars.bottom}px)`;
+      }
       for (const [el, m] of marks) {
-        const r = el.getBoundingClientRect();
+        const r = boxOf(el).getBoundingClientRect();
         const visible = el.isConnected && r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
         m.tag.style.display = visible && !m.tag.hidden ? "" : "none";
         m.tag.style.left = `${Math.max(r.left, 0) + 6}px`;

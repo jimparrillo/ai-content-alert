@@ -83,16 +83,27 @@ function describe(result) {
   };
 }
 
+/** The element to blur and cover for a flagged one: itself, except for YouTube's player. */
+function boxOf(el) {
+  return (onYouTube && el instanceof HTMLVideoElement && yt.playerBox(el)) || el;
+}
+
+function setBlur(el, m, on) {
+  const box = on ? boxOf(el) : null;
+  if (m.blurred && m.blurred !== box) m.blurred.removeAttribute('data-aica-blur');
+  box?.setAttribute('data-aica-blur', '');
+  m.blurred = box;
+}
+
 function render(el) {
   const entry = flagged.get(el);
   let m = marks.get(el);
   if (!entry) {
-    if (m) { m.tag.remove(); m.panel?.remove(); marks.delete(el); }
-    el.removeAttribute('data-aica-blur');
+    if (m) { setBlur(el, m, false); m.tag.remove(); m.panel?.remove(); marks.delete(el); }
     return;
   }
   if (!m) {
-    m = { tag: document.createElement('div'), panel: null };
+    m = { tag: document.createElement('div'), panel: null, blurred: null };
     m.tag.className = 'tag';
     m.tag.setAttribute('role', 'note');
     layer.append(m.tag);
@@ -105,7 +116,7 @@ function render(el) {
   m.tag.setAttribute('aria-label', m.tag.title);
 
   if (isBlocked(entry)) {
-    el.setAttribute('data-aica-blur', '');
+    setBlur(el, m, true);
     if (el instanceof HTMLVideoElement && !el.paused) el.pause();
     if (!m.panel) {
       m.panel = document.createElement('div');
@@ -132,7 +143,7 @@ function render(el) {
     m.panel.querySelector('button').setAttribute('aria-label', `Show ${what}. ${panel}`);
     m.tag.hidden = true;
   } else {
-    el.removeAttribute('data-aica-blur');
+    setBlur(el, m, false);
     m.panel?.remove();
     m.panel = null;
     m.tag.hidden = false;
@@ -150,8 +161,12 @@ function position() {
   positionQueued = true;
   requestAnimationFrame(() => {
     positionQueued = false;
+    if (onYouTube && marks.size) {
+      const bars = yt.fixedBars(document, innerHeight);
+      layer.style.clipPath = `inset(${bars.top}px 0 ${bars.bottom}px)`; // keeps YouTube's own menus tappable
+    }
     for (const [el, m] of marks) {
-      const r = el.getBoundingClientRect();
+      const r = boxOf(el).getBoundingClientRect();
       const visible = el.isConnected && r.width > 0 && r.height > 0 &&
         r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
       m.tag.style.display = visible && !m.tag.hidden ? '' : 'none';
