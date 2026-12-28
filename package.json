@@ -1,11 +1,12 @@
 {
   "name": "ai-content-alert",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "description": "Browser extension that flags videos labeled as AI-generated on YouTube, and labeled media on other sites.",
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
     "test": "node build.mjs && node test/e2e.mjs",
+    "test:firefox-mobile": "node build.mjs && node --experimental-websocket test/firefox-mobile.mjs",
     "test:pages": "node test/serve.mjs",
     "package": "node build.mjs && node scripts/package.mjs"
   },

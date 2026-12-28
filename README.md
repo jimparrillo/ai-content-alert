@@ -28,6 +28,8 @@ The built extension is already in `dist/`.
 
 **Firefox (140 or later):** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and pick `dist/manifest.json`. Then open the extension's entry in `about:addons`, go to Permissions, and allow access to all sites, because Firefox doesn't grant site access by default.
 
+**Phones:** Firefox for Android (142 or later) is the only phone browser this is built for; see [Phones](#phones).
+
 **Test page:** run `npm run test:pages` and open http://localhost:8787. Each image's caption says what should happen.
 
 ## How it behaves
@@ -41,6 +43,19 @@ The built extension is already in `dist/`.
 
 Blurred videos are paused and stay paused until revealed. Images smaller than 100 px and files over 25 MB are skipped.
 
+## Phones
+
+Firefox for Android can run extensions. Chrome on phones can't: Google's store only offers [Add to Desktop](https://support.google.com/chrome_webstore/answer/2664769?hl=en) there. Firefox on iPhone can't either.
+
+In Firefox for Android:
+
+- There's no toolbar badge. Open the extension from Firefox's menu to see the counts and settings.
+- Tap a tag to read its full explanation, since there are no tooltips.
+- YouTube's phone site doesn't tie its AI label to a video, and shows none on Shorts, so the playing video is looked up in the background, the same way as cards. This happens even when card lookups are off.
+- Each lookup uses about 0.15 MB of data. Cards are looked up only when they're on or near the screen.
+- Files over 10 MB are skipped, instead of 25 MB.
+- "Likely AI" isn't offered, although its files are still in the package.
+
 ## Develop
 
 Needs Node 20 or later.
@@ -50,6 +65,7 @@ npm install
 npm run build      # writes dist/
 npm run watch      # rebuilds on save
 npm run package    # writes the Chrome and Firefox store zips to release/
+npm run test:firefox-mobile   # checks live m.youtube.com in desktop Firefox set to act like a phone
 npm test           # builds, then runs the end-to-end test in Chromium (needs Playwright)
 ```
 
@@ -71,6 +87,7 @@ model/                   the "likely AI" model, its source and licenses
 test/
   pages/                 local test page and signed sample files
   e2e.mjs                end-to-end test
+  firefox-mobile.mjs     live phone-site check in Firefox
 ```
 
 To test with a browser you already have, point `PLAYWRIGHT_MODULE` at a `playwright-core` install and set `BROWSER_CHANNEL`, for example to `msedge`.
@@ -81,7 +98,7 @@ To test with a browser you already have, point `PLAYWRIGHT_MODULE` at a `playwri
 - The C2PA reader runs the WebAssembly build directly, without a Web Worker, so it works in Chrome's service worker and Firefox's background page. That needs `wasm-unsafe-eval` in the extension's content security policy.
 - The manifest lists both `background.service_worker` (Chrome) and `background.scripts` (Firefox). Firefox's linter warns that it ignores the first one, which is expected.
 - The YouTube adapter matches the label's wording rather than YouTube's class names, because those change often. It was checked against live GLUMLOT videos on 2026-12-17, where 5 of 14 search results carried YouTube's label. Videos the creator didn't disclose and YouTube didn't detect carry no label, so they can't be flagged.
-- Card lookups download about 1 MB per video, without your YouTube cookies.
+- Card lookups download about 0.3 MB per video (1.3 MB uncompressed), without your YouTube cookies.
 - "Likely AI" fetches each video's full-size thumbnail from YouTube, also without cookies, because the small ones lose the detail the model needs. Scores are cached for a week. To trade missed AI against false flags, change `LIKELY_THRESHOLD` in `src/detect/likely.js`.
 - A C2PA label whose signature no longer matches the file (changed after signing, or forged) is still flagged, but tagged "unverified". Signers aren't checked against a trust list, so the tag's tooltip names the signer instead.
 - The test files were signed with a throwaway test certificate, so real C2PA validators will show them as untrusted.
