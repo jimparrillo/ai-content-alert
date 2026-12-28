@@ -356,7 +356,8 @@
     else if (flagged.get(el)?.key?.startsWith("url:")) unflag(el);
   }
   var askedVideos = /* @__PURE__ */ new Set();
-  var LOOKUP_RETRY_MS = 5 * 60 * 1e3;
+  var LOOKUP_RETRIES_MS = [5 * 1e3, 30 * 1e3, 5 * 60 * 1e3];
+  var failedLookups = /* @__PURE__ */ new Map();
   var likelyVideos = /* @__PURE__ */ new Map();
   function nearViewport(el) {
     const r = el.getBoundingClientRect();
@@ -366,16 +367,21 @@
   function lookUpVideo(id) {
     if (askedVideos.has(id)) return;
     askedVideos.add(id);
+    const retry = () => {
+      const n = failedLookups.get(id) || 0;
+      failedLookups.set(id, n + 1);
+      setTimeout(() => {
+        askedVideos.delete(id);
+        scheduleScan();
+      }, LOOKUP_RETRIES_MS[Math.min(n, LOOKUP_RETRIES_MS.length - 1)]);
+    };
     chrome.runtime.sendMessage({ type: "checkVideo", id }).then((labeled) => {
       if (labeled) {
         flaggedVideoIds.add(id);
         scheduleScan();
       }
-      if (labeled === null) setTimeout(() => {
-        askedVideos.delete(id);
-        scheduleScan();
-      }, LOOKUP_RETRY_MS);
-    }).catch(() => askedVideos.delete(id));
+      if (labeled === null) retry();
+    }).catch(retry);
   }
   function scanYouTube() {
     const id = currentVideoId(location);

@@ -77,12 +77,17 @@ const desktop = async () => {
 };
 
 const phone = () => withPhoneFirefox(async ({ open, run, until, shot }) => {
-  const tabs = await Promise.all([`results?search_query=${encodeURIComponent(SEARCH)}`, `watch?v=${VIDEO}`, `shorts/${SHORT}`]
+  const tabs = await Promise.all([`results?search_query=${encodeURIComponent(SEARCH)}`, `shorts/${SHORT}`]
     .map((path) => open(`https://m.youtube.com/${path}`)));
   await Promise.all(tabs.map((t) => until(() => run(t, () => !!document.querySelector('[data-aica-blur]')), 30000)));
   await sleep(6000);
   const shots = [];
-  for (const t of tabs) shots.push(await shot(t));
+  for (const t of tabs) {
+    await run(t, () => { // YouTube sometimes asks people to switch to its app; close that as a person would
+      for (const b of document.querySelectorAll('button')) if (/^(close|dismiss|not now)$/i.test(b.getAttribute('aria-label') || b.textContent.trim())) b.click();
+    });
+    shots.push(await shot(t));
+  }
   return shots;
 }, { width: 360, height: 720, devicePixelRatio: 2 });
 
@@ -90,7 +95,7 @@ try {
   const [, shots] = await Promise.all([desktop(), phone()]);
   await save('youtube-4-phone.png', `<div style="position:absolute;inset:0;background:linear-gradient(135deg,#5B2A86,#2B0F45)">
     <div style="color:#fff;font:600 28px system-ui;text-align:center;padding-top:28px">On your phone too, in Firefox for Android</div>
-    <div style="display:flex;justify-content:center;gap:48px;margin-top:26px">${shots.map((s) =>
+    <div style="display:flex;justify-content:center;gap:120px;margin-top:26px">${shots.map((s) =>
       `<img src="${src(s)}" style="height:664px;border-radius:26px;border:8px solid #111;box-shadow:0 16px 44px rgba(0,0,0,.5)">`).join('')}</div></div>`);
 } finally {
   await context.close();

@@ -266,6 +266,17 @@ try {
   await Promise.all(raceIds.map((id) => ask({ type: 'checkVideo', id })));
   const kept = (await Promise.all(raceIds.map(remembered))).filter(Boolean).length;
   check('lookups finishing together are all saved', kept === raceIds.length, `${kept} of ${raceIds.length}`);
+  await stubWatch(0);
+  await set({ mode: 'block' });
+  ids.label = 'retriedvid1'; // the stand-in results page now shows this video too
+  const retried = await context.newPage();
+  await retried.goto('https://www.youtube.com/results?search_query=retry');
+  await retried.waitForTimeout(2000);
+  const early = await retried.$$eval('[data-aica-blur]', (els) => els.map((e) => e.id));
+  await stubWatch(200, LABELED);
+  const late = await waitFor(() => retried.$eval('#retriedvid1', (e) => e.hasAttribute('data-aica-blur')), true, 10000);
+  check('a card whose lookup failed is checked again within seconds', !early.includes('retriedvid1') && late, JSON.stringify({ early, late }));
+  await retried.close();
   await stubWatch(429);
   await ask({ type: 'checkVideo', id: 'ratelimit01' });
   await ask({ type: 'checkVideo', id: 'ratelimit02' });

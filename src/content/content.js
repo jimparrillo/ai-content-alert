@@ -294,8 +294,9 @@ async function check(el) {
 
 /** Video ids already sent for a card lookup on this page. */
 const askedVideos = new Set();
-/** Wait before asking again about a video whose lookup failed. */
-const LOOKUP_RETRY_MS = 5 * 60 * 1000;
+/** Waits before asking again about a video whose lookup failed: soon at first, since most failures are brief, then rarely. */
+const LOOKUP_RETRIES_MS = [5 * 1000, 30 * 1000, 5 * 60 * 1000];
+const failedLookups = new Map(); // video id -> how many times in a row
 /** Video id -> whether its thumbnail looks AI-generated. Null while a check is running or if it can't run. */
 const likelyVideos = new Map();
 
@@ -310,10 +311,15 @@ function nearViewport(el) {
 function lookUpVideo(id) {
   if (askedVideos.has(id)) return;
   askedVideos.add(id);
+  const retry = () => {
+    const n = failedLookups.get(id) || 0;
+    failedLookups.set(id, n + 1);
+    setTimeout(() => { askedVideos.delete(id); scheduleScan(); }, LOOKUP_RETRIES_MS[Math.min(n, LOOKUP_RETRIES_MS.length - 1)]);
+  };
   chrome.runtime.sendMessage({ type: 'checkVideo', id }).then((labeled) => {
     if (labeled) { flaggedVideoIds.add(id); scheduleScan(); }
-    if (labeled === null) setTimeout(() => { askedVideos.delete(id); scheduleScan(); }, LOOKUP_RETRY_MS);
-  }).catch(() => askedVideos.delete(id));
+    if (labeled === null) retry();
+  }).catch(retry); // the background was restarting, for example
 }
 
 function scanYouTube() {
