@@ -1,6 +1,6 @@
 # Firefox listing (addons.mozilla.org)
 
-Text and answers for the public listing, in the order the submission form asks for them. Screenshots are in `screenshots/`. Chrome's version is in [LISTING.md](LISTING.md).
+Text and answers for the public listing, in the order the submission form asks for them. Screenshots are the live YouTube ones: `youtube-1-search-blurred.png`, `youtube-2-video-blurred.png`, and `youtube-3-analyzed-thumbnail.png`. Chrome's version is in [LISTING.md](LISTING.md).
 
 ## Files
 
