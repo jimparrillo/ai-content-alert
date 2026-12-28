@@ -11,11 +11,12 @@ const UA = 'Mozilla/5.0 (Android 15; Mobile; rv:146.0) Gecko/146.0 Firefox/146.0
 const dist = fileURLToPath(new URL('../dist', import.meta.url)).replace(/\/$/, '');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Starts Firefox, runs fn with helpers for opening and reading pages, then closes it. */
-export async function withPhoneFirefox(fn, { width = 412, height = 800, devicePixelRatio = 1 } = {}) {
+/** Starts Firefox (as a phone unless phone is false), runs fn with helpers for opening and reading pages, then closes it. */
+export async function withPhoneFirefox(fn, { width = 412, height = 800, devicePixelRatio = 1, phone = true, extension = dist } = {}) {
   const profile = await mkdtemp(join(tmpdir(), 'aica-ff-'));
   await writeFile(join(profile, 'user.js'), [
-    ['general.useragent.override', UA], ['remote.active-protocols', 1], ['ui.primaryPointerCapabilities', 1], ['ui.allPointerCapabilities', 1],
+    ...(phone ? [['general.useragent.override', UA], ['ui.primaryPointerCapabilities', 1], ['ui.allPointerCapabilities', 1]] : []),
+    ['remote.active-protocols', 1],
     ['browser.shell.checkDefaultBrowser', false], ['datareporting.policy.dataSubmissionEnabled', false], ['media.volume_scale', '0'],
     ['layout.css.prefers-color-scheme.content-override', 1], // light, so pages don't change theme while loading
   ].map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('\n'));
@@ -41,7 +42,7 @@ export async function withPhoneFirefox(fn, { width = 412, height = 800, devicePi
     const send = (method, params = {}) => new Promise((resolve, reject) => { calls.set(next, { resolve, reject }); ws.send(JSON.stringify({ id: next++, method, params })); });
 
     await send('session.new', { capabilities: {} });
-    await send('webExtension.install', { extensionData: { type: 'path', path: dist } });
+    await send('webExtension.install', { extensionData: { type: 'path', path: extension } });
 
     const open = async (url, wait = 'interactive') => {
       const { context } = await send('browsingContext.create', { type: 'tab' });

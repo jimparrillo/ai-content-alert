@@ -25,32 +25,31 @@ AI Content Alert
 
 ## Summary
 
-Flags images and videos that are labeled as AI-generated, and can blur them until you choose to look.
+Spots videos labeled as AI-generated on YouTube, and blurs them until you choose to look. Checks media on other sites too.
 
 ## Description
 
-AI Content Alert looks for the labels that say an image or video was made with AI, and tells you when a page has them.
+See which YouTube videos are labeled as AI-generated before you click. AI Content Alert finds YouTube's own AI label and shows it right on the thumbnail.
 
-It reads three kinds of labels:
+On YouTube:
 
-- Content Credentials (C2PA) inside image and video files
-- IPTC "digital source type" metadata
-- YouTube's own "Altered or synthetic content" label, on watch pages and on video cards
-
-What it does with them:
-
-- Block mode (the default) blurs labeled media, with a "Show anyway" button on each one
-- Alert mode tags labeled media instead, and says who labeled it
+- Checks videos in search results, the home page, and channel pages, as well as the one you're watching
+- Block mode (the default) blurs labeled videos and their thumbnails, with a "Show anyway" button on each one
+- Alert mode tags them instead
 - The toolbar icon shows how many labeled items are on the page, and the popup splits them into detected, blocked, and revealed
-- You can pause it on any site
+- You can pause it at any time
 
-Optional "Likely AI" for YouTube: an image model that runs on your device guesses whether a thumbnail is AI-generated. It's off by default, needs graphics acceleration (WebGPU), and is sometimes wrong. Its guesses are tagged separately and never counted as labels.
+Optional thumbnail check: an image model that runs on your device looks for thumbnails that are possibly AI-generated, even without a label. It's off by default, needs graphics acceleration (WebGPU), and is sometimes wrong. These guesses are marked separately and never counted as labels.
 
-Limits worth knowing: a missing label doesn't mean something is real. Most sites strip metadata on upload, and many AI images carry no label at all.
+On other sites: it also reads the AI labels stored inside image and video files, which are Content Credentials (C2PA) and IPTC "digital source type" metadata.
 
-Why it asks for access to all websites: the labels are inside the image and video files themselves, on whatever site you visit. It downloads media the page has already loaded, without your cookies, and reads it on your device. To check video cards on YouTube, it also loads each video's page from YouTube, without your cookies. You can turn that off in the popup.
+Limits worth knowing: a missing label doesn't mean something is real. Many AI videos carry no label, and most sites strip that information from files on upload.
+
+Why it asks for access to all websites: outside YouTube, the labels are inside the image and video files on whatever site you visit. It downloads media the page has already loaded, without your cookies, and reads it on your device. On YouTube, it also loads each listed video's page, without your cookies. You can turn that off in the popup.
 
 The extension sends nothing to the developer and has no analytics. The code is open source under the MIT license.
+
+AI Content Alert is an independent project, not affiliated with YouTube or Google.
 
 ## Experimental / requires payment
 
@@ -87,6 +86,6 @@ To rebuild: `npm ci`, then `npm run build`. The `dist/` folder then matches the 
 
 - The package is large because it bundles an optional on-device image model (`model/likely-ai.onnx`) and two WebAssembly files copied unchanged from npm (`@contentauth/c2pa-wasm` and `onnxruntime-web`). Nothing is downloaded and run.
 - The linter's `DANGEROUS_EVAL` and `UNSAFE_VAR_ASSIGNMENT` warnings come from the bundled onnxruntime-web library. The content security policy blocks `eval`, and neither code path runs.
-- `<all_urls>` is needed because AI labels are inside media files on any site. Files are fetched without cookies and read on the device.
+- YouTube is the main use. `<all_urls>` is needed because, on other sites, AI labels are inside the media files. Files are fetched without cookies and read on the device.
 - Network requests go only to the sites hosting the media, and to YouTube for watch pages and thumbnails. The developer runs no server.
 - `background.service_worker` is there for Chrome. Firefox uses `background.scripts`.

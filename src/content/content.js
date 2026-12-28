@@ -63,10 +63,14 @@ function isBlocked(entry) {
   return entry.result.verdict === 'ai' || (entry.result.verdict === 'ai-edited' && settings.blockEdited);
 }
 
-/** Tag text, explanation, and an optional note for the tooltip, for a flagged item. */
+/** Tag text, explanation, optional blur-panel wording, and an optional note for the tooltip, for a flagged item. */
 function describe(result) {
   if (result.verdict === 'likely-ai') {
-    return { tag: 'Likely AI', text: "Looks AI-generated. This is a guess made on your device, not a label." };
+    return {
+      tag: 'Likely AI',
+      text: 'Looks AI-generated. This is a guess made on your device, not a label.',
+      panel: 'Possibly AI generated thumbnail based on analysis, not a label.',
+    };
   }
   const edited = result.verdict === 'ai-edited';
   const claim = edited ? 'edited with AI' : 'AI-generated';
@@ -113,7 +117,7 @@ function render(el) {
     layer.append(m.tag);
     marks.set(el, m);
   }
-  const { tag, text, note } = describe(entry.result);
+  const { tag, text, note, panel = text } = describe(entry.result);
   m.tag.classList.toggle('likely', entry.result.verdict === 'likely-ai');
   m.tag.title = text + (entry.result.detail ? ` (${entry.result.detail})` : '') + (note ? ` ${note}` : '');
   m.tag.setAttribute('aria-label', m.tag.title);
@@ -143,8 +147,9 @@ function render(el) {
       layer.append(m.panel);
     }
     const what = el instanceof HTMLVideoElement ? 'video' : 'image';
-    m.panel.querySelector('p').textContent = text;
-    m.panel.querySelector('button').setAttribute('aria-label', `Show ${what}. ${text}`);
+    m.panel.querySelector('p').textContent = panel;
+    m.panel.title = panel; // small thumbnails have no room for the text
+    m.panel.querySelector('button').setAttribute('aria-label', `Show ${what}. ${panel}`);
     m.tag.hidden = true;
   } else {
     setBlur(el, m, false);

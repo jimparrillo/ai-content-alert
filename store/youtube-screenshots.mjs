@@ -68,6 +68,12 @@ const desktop = async () => {
     ['youtube-3-thumbnails.png', 'Optional: spot thumbnails that may be AI, checked on your device'],
   ];
   for (const [i, [file, text]] of files.entries()) await save(file, `<img src="${src(shots[i])}" style="position:absolute;inset:0">${caption(text)}`);
+
+  // Alert mode, on the same search page.
+  await worker.evaluate(() => chrome.storage.local.set({ mode: 'alert' }));
+  await pages[0].bringToFront();
+  await sleep(2500);
+  await save('youtube-5-alert.png', `<img src="${src(await pages[0].screenshot())}" style="position:absolute;inset:0">${caption('Prefer to see everything? Alert mode just adds a tag')}`);
 };
 
 const phone = () => withPhoneFirefox(async ({ open, run, until, shot }) => {
